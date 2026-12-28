@@ -1,0 +1,296 @@
+import unittest
+from unittest import mock
+
+from backend.chunking import (
+    MAX_CHUNKS,
+    MAX_FILE_SIZE_BYTES,
+    Chunk,
+    chunk_text,
+    is_text_file,
+)
+from backend.search import (
+    MAX_QUESTION_LENGTH,
+    RepoIndex,
+    SearchInputError,
+    build_index,
+    clear_index_cache,
+    cosine_similarity,
+    fetch_text_files,
+    search_index,
+    search_repo,
+)
+
+
+class FakeFetcher:
+    def __init__(self, responses):
+        self.responses = responses
+        self.urls = []
+
+    def __call__(self, url):
+        self.urls.append(url)
+        if url not in self.responses:
+            raise AssertionError(f"Unexpected URL: {url}")
+        return self.responses[url]
+
+
+class ChunkingTests(unittest.TestCase):
+    def test_fixed_size_line_chunks_keep_line_numbers(self):
+        text = "\n".join(f"line {number}" for number in range(1, 86))
+        chunks = chunk_text("app.py", text)
+        self.assertEqual(
+            [(c.path, c.start_line, c.end_line) for c in chunks],
+            [("app.py", 1, 40), ("app.py", 41, 80), ("app.py", 81, 85)],
+        )
+        self.assertTrue(chunks[0].text.startswith("line 1\n"))
+        self.assertEqual(chunks[1].text.splitlines()[0], "line 41")
+        self.assertEqual(chunks[2].text.splitlines()[-1], "line 85")
+
+    def test_empty_and_blank_files_make_no_chunks(self):
+        self.assertEqual(chunk_text("x.py", ""), [])
+        self.assertEqual(chunk_text("x.py", "\n  \n"), [])
+
+    def test_max_chunks_limit(self):
+        text = "\n".join(f"line {number}" for number in range(1, 200))
+        self.assertEqual(len(chunk_text("x.py", text, max_chunks=2)), 2)
+        self.assertEqual(chunk_text("x.py", text, max_chunks=0), [])
+
+    def test_text_file_limits(self):
+        self.assertTrue(is_text_file("src/app.py", 100))
+        self.assertTrue(is_text_file("migrations/001_init.sql", 100))
+        self.assertTrue(is_text_file("SCHEMA.SQL", 100))
+        self.assertTrue(is_text_file("docs/source/CAHIER_DES_CHARGES.md", 151570))
+        self.assertFalse(is_text_file("logo.png", 100))
+        self.assertFalse(is_text_file("empty.py", 0))
+        self.assertFalse(is_text_file("big.py", MAX_FILE_SIZE_BYTES + 1))
+
+
+class FetchTextFilesTests(unittest.TestCase):
+    def test_skips_binary_oversized_invalid_and_fetches_text(self):
+        files = [
+            {"path": "a.py", "size": 5},
+            {"path": "b.png", "size": 5},
+            {"path": "big.py", "size": MAX_FILE_SIZE_BYTES + 1},
+            {"path": "nul.py", "size": 4},
+            {"path": "bad.py", "size": 2},
+            {"path": "dir/c.py", "size": 3},
+        ]
+        responses = {
+            "https://raw.githubusercontent.com/acme/demo/main/a.py": b"hello",
+            "https://raw.githubusercontent.com/acme/demo/main/nul.py": b"a\x00bc",
+            "https://raw.githubusercontent.com/acme/demo/main/bad.py": b"\xff\xfe",
+            "https://raw.githubusercontent.com/acme/demo/main/dir/c.py": b"abc",
+        }
+        fetcher = FakeFetcher(responses)
+        result = fetch_text_files("acme", "demo", "main", files, fetch_bytes=fetcher)
+        self.assertEqual(result, [("a.py", "hello"), ("dir/c.py", "abc")])
+        self.assertNotIn("https://raw.githubusercontent.com/acme/demo/main/b.png", fetcher.urls)
+        self.assertNotIn("https://raw.githubusercontent.com/acme/demo/main/big.py", fetcher.urls)
+
+    def test_total_size_limit_skips_later_files_with_warning(self):
+        files = [{"path": "a.py", "size": 4}, {"path": "b.py", "size": 4}]
+        responses = {
+            "https://raw.githubusercontent.com/acme/demo/main/a.py": b"1234",
+            "https://raw.githubusercontent.com/acme/demo/main/b.py": b"5678",
+        }
+        warnings = []
+        with mock.patch("backend.search.MAX_TOTAL_FILE_BYTES", 5):
+            result = fetch_text_files(
+                "acme",
+                "demo",
+                "main",
+                files,
+                fetch_bytes=FakeFetcher(responses),
+                warnings=warnings,
+            )
+        self.assertEqual(result, [("a.py", "1234")])
+        self.assertTrue(any("b.py" in warning and "total text limit" in warning for warning in warnings))
+
+    def test_large_files_and_total_over_old_caps_are_included(self):
+        files = [{"path": f"f{index}.md", "size": 150_000} for index in range(8)]
+        data = b"x" * 150_000
+        responses = {
+            f"https://raw.githubusercontent.com/acme/demo/main/{entry['path']}": data
+            for entry in files
+        }
+        warnings = []
+        result = fetch_text_files(
+            "acme",
+            "demo",
+            "main",
+            files,
+            fetch_bytes=FakeFetcher(responses),
+            warnings=warnings,
+        )
+        self.assertEqual(len(result), 8)
+        self.assertEqual(warnings, [])
+
+    def test_reports_warnings_for_all_dropped_files(self):
+        files = [
+            {"path": "logo.png", "size": 10},
+            {"path": "huge.py", "size": MAX_FILE_SIZE_BYTES + 1},
+            {"path": "empty.py", "size": 0},
+            {"path": "nul.py", "size": 4},
+            {"path": "bad.py", "size": 2},
+            {"path": "missing.py", "size": 3},
+            {"path": "ok.py", "size": 2},
+        ]
+        responses = {
+            "https://raw.githubusercontent.com/acme/demo/main/nul.py": b"a\x00bc",
+            "https://raw.githubusercontent.com/acme/demo/main/bad.py": b"\xff\xfe",
+            "https://raw.githubusercontent.com/acme/demo/main/missing.py": None,
+            "https://raw.githubusercontent.com/acme/demo/main/ok.py": b"ok",
+        }
+        warnings = []
+        result = fetch_text_files(
+            "acme",
+            "demo",
+            "main",
+            files,
+            fetch_bytes=FakeFetcher(responses),
+            warnings=warnings,
+        )
+        self.assertEqual(result, [("ok.py", "ok")])
+        joined = "\n".join(warnings)
+        for path in ["logo.png", "huge.py", "empty.py", "nul.py", "bad.py", "missing.py"]:
+            with self.subTest(path=path):
+                self.assertIn(path, joined)
+        self.assertEqual(len(warnings), 6)
+
+    def test_escapes_branch_and_path(self):
+        files = [{"path": "dir/a b.py", "size": 2}]
+        fetcher = FakeFetcher(
+            {
+                "https://raw.githubusercontent.com/acme/demo/release/1.0/dir/a%20b.py": b"ok"
+            }
+        )
+        result = fetch_text_files(
+            "acme", "demo", "release/1.0", files, fetch_bytes=fetcher
+        )
+        self.assertEqual(result, [("dir/a b.py", "ok")])
+
+
+class SearchTests(unittest.TestCase):
+    def test_cosine_similarity(self):
+        self.assertAlmostEqual(cosine_similarity([1, 0], [1, 0]), 1.0)
+        self.assertAlmostEqual(cosine_similarity([1, 0], [0, 1]), 0.0)
+        self.assertEqual(cosine_similarity([0, 0], [1, 1]), 0.0)
+        self.assertEqual(cosine_similarity([1], [1, 2]), 0.0)
+
+    def test_search_index_ranks_and_keeps_file_lines(self):
+        index = RepoIndex(
+            owner="acme",
+            repo="demo",
+            default_branch="main",
+            file_count=2,
+            chunks=[
+                Chunk("a.py", 1, 2, "python text"),
+                Chunk("b.py", 5, 6, "react text"),
+            ],
+            vectors=[[1.0, 0.0], [0.0, 1.0]],
+        )
+        results = search_index(index, "find python", top_k=1, embed_query=lambda q: [1.0, 0.0])
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0]["path"], "a.py")
+        self.assertEqual((results[0]["start_line"], results[0]["end_line"]), (1, 2))
+        self.assertAlmostEqual(results[0]["score"], 1.0)
+
+    def test_question_and_top_k_limits(self):
+        index = RepoIndex("a", "b", "main", 0, [], [])
+        for bad_question in ["", "   ", "x" * (MAX_QUESTION_LENGTH + 1)]:
+            with self.subTest(question=bad_question[:10]):
+                with self.assertRaises(SearchInputError):
+                    search_index(index, bad_question)
+        for bad_top_k in [0, 11]:
+            with self.subTest(top_k=bad_top_k):
+                with self.assertRaises(SearchInputError):
+                    search_index(index, "hello", top_k=bad_top_k, embed_query=lambda q: [1.0])
+
+    def test_build_index_and_search_repo_end_to_end(self):
+        clear_index_cache()
+        meta_url = "https://api.github.com/repos/acme/demo"
+        tree_url = "https://api.github.com/repos/acme/demo/git/trees/main?recursive=1"
+        raw_url = "https://raw.githubusercontent.com/acme/demo/main/a.py"
+        responses = {
+            meta_url: {"size": 10, "private": False, "default_branch": "main"},
+            tree_url: {
+                "truncated": False,
+                "tree": [{"path": "a.py", "type": "blob", "size": 12}],
+            },
+        }
+        fetcher = FakeFetcher(responses)
+        passages = []
+
+        def fake_embed_passages(texts):
+            passages.extend(texts)
+            return [[1.0, 0.0] for _ in texts]
+
+        result = search_repo(
+            "https://github.com/acme/demo",
+            "where is hello?",
+            top_k=3,
+            fetch_json=fetcher,
+            fetch_bytes=FakeFetcher({raw_url: b"hello = 1\nworld = 2\n"}),
+            embed_passages=fake_embed_passages,
+            embed_query=lambda q: [1.0, 0.0],
+        )
+        self.assertEqual(result["owner"], "acme")
+        self.assertEqual(result["chunk_count"], 1)
+        self.assertEqual(result["results"][0]["path"], "a.py")
+        self.assertEqual(result["results"][0]["start_line"], 1)
+        self.assertEqual(result["results"][0]["end_line"], 2)
+        self.assertEqual(result["warnings"], [])
+        self.assertIn("hello = 1", passages[0])
+
+    def test_build_index_includes_and_chunks_sql_files(self):
+        meta_url = "https://api.github.com/repos/acme/demo"
+        tree_url = "https://api.github.com/repos/acme/demo/git/trees/main?recursive=1"
+        raw_url = "https://raw.githubusercontent.com/acme/demo/main/db/schema.sql"
+        sql_text = "\n".join(f"SELECT {n};" for n in range(1, 46))
+        index = build_index(
+            "https://github.com/acme/demo",
+            fetch_json=FakeFetcher(
+                {
+                    meta_url: {"size": 10, "private": False, "default_branch": "main"},
+                    tree_url: {
+                        "truncated": False,
+                        "tree": [{"path": "db/schema.sql", "type": "blob", "size": len(sql_text)}],
+                    },
+                }
+            ),
+            fetch_bytes=FakeFetcher({raw_url: sql_text.encode()}),
+            embed_passages=lambda texts: [[1.0] for _ in texts],
+        )
+        self.assertEqual(len(index.chunks), 2)
+        self.assertEqual(
+            [(c.path, c.start_line, c.end_line) for c in index.chunks],
+            [("db/schema.sql", 1, 40), ("db/schema.sql", 41, 45)],
+        )
+
+    def test_build_index_respects_chunk_limit(self):
+        meta_url = "https://api.github.com/repos/acme/demo"
+        tree_url = "https://api.github.com/repos/acme/demo/git/trees/main?recursive=1"
+        raw_url = "https://raw.githubusercontent.com/acme/demo/main/a.py"
+        text = "\n".join(f"line {n}" for n in range(1, 100))
+        index = build_index(
+            "https://github.com/acme/demo",
+            fetch_json=FakeFetcher(
+                {
+                    meta_url: {"size": 10, "private": False, "default_branch": "main"},
+                    tree_url: {
+                        "truncated": False,
+                        "tree": [{"path": "a.py", "type": "blob", "size": len(text)}],
+                    },
+                }
+            ),
+            fetch_bytes=FakeFetcher({raw_url: text.encode()}),
+            embed_passages=lambda texts: [[1.0] for _ in texts],
+            max_chunks=1,
+        )
+        self.assertEqual(len(index.chunks), 1)
+        self.assertEqual(len(index.vectors), 1)
+        self.assertTrue(any("Partially indexed a.py" in w for w in index.warnings))
+        self.assertEqual(MAX_CHUNKS, 3000)
+
+
+if __name__ == "__main__":
+    unittest.main()
