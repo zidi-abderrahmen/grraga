@@ -13,6 +13,7 @@ function errorMessage(detail, status) {
 
 export default function App() {
   const [repoUrl, setRepoUrl] = useState("");
+  const [question, setQuestion] = useState("");
   const [result, setResult] = useState(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -26,13 +27,17 @@ export default function App() {
       setError("Enter a public GitHub repo link.");
       return;
     }
+    if (!question.trim()) {
+      setError("Enter a question about the repository.");
+      return;
+    }
 
     setLoading(true);
     try {
-      const response = await fetch("/api/repo/files", {
+      const response = await fetch("/api/repo/search", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ repo_url: repoUrl }),
+        body: JSON.stringify({ repo_url: repoUrl, question, top_k: 5 }),
       });
 
       let data = null;
@@ -60,17 +65,31 @@ export default function App() {
       <h1>GitHub Repository RAG Assistant</h1>
 
       <form onSubmit={handleSubmit}>
-        <label htmlFor="repo-url">Public GitHub repo link</label>
-        <input
-          id="repo-url"
-          type="text"
-          inputMode="url"
-          placeholder="https://github.com/owner/repo"
-          value={repoUrl}
-          onChange={(event) => setRepoUrl(event.target.value)}
-        />
+        <div>
+          <label htmlFor="repo-url">Public GitHub repo link</label>
+          <input
+            id="repo-url"
+            type="text"
+            inputMode="url"
+            placeholder="https://github.com/owner/repo"
+            value={repoUrl}
+            onChange={(event) => setRepoUrl(event.target.value)}
+          />
+        </div>
+
+        <div>
+          <label htmlFor="question">Question</label>
+          <input
+            id="question"
+            type="text"
+            placeholder="Where are retries handled?"
+            value={question}
+            onChange={(event) => setQuestion(event.target.value)}
+          />
+        </div>
+
         <button type="submit" disabled={loading}>
-          {loading ? "Loading files..." : "List files"}
+          {loading ? "Searching chunks..." : "Search chunks"}
         </button>
       </form>
 
@@ -79,17 +98,35 @@ export default function App() {
       {result && (
         <section>
           <h2>
-            {result.owner}/{result.repo} ({result.file_count} files, branch:{" "}
-            {result.default_branch})
+            {result.owner}/{result.repo} ({result.file_count} files,{" "}
+            {result.chunk_count} chunks, branch: {result.default_branch})
           </h2>
-          {result.files.length === 0 ? (
-            <p>No files found in this repository.</p>
+
+          {result.warnings?.length > 0 && (
+            <section role="alert" aria-label="Index warnings">
+              <h3>Warnings</h3>
+              <ul>
+                {result.warnings.map((warning, index) => (
+                  <li key={index}>{warning}</li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {result.results.length === 0 ? (
+            <p>No matching chunks found.</p>
           ) : (
-            <ul>
-              {result.files.map((file) => (
-                <li key={file.path}>{file.path}</li>
+            <ol>
+              {result.results.map((chunk, index) => (
+                <li key={`${chunk.path}-${chunk.start_line}-${index}`}>
+                  <h3>
+                    {chunk.path}:{chunk.start_line}-{chunk.end_line} (score{" "}
+                    {chunk.score.toFixed(3)})
+                  </h3>
+                  <pre>{chunk.text}</pre>
+                </li>
               ))}
-            </ul>
+            </ol>
           )}
         </section>
       )}
