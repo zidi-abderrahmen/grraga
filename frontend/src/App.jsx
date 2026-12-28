@@ -8,7 +8,30 @@ function errorMessage(detail, status) {
       .filter((msg) => typeof msg === "string" && msg);
     if (messages.length > 0) return messages.join(" ");
   }
+  if (status === 429) {
+    return "Groq rate limit reached (429). Please wait a moment and try again.";
+  }
   return `Request failed (HTTP ${status}).`;
+}
+
+function formatIndexing(indexing, commit) {
+  if (!indexing) return "";
+  const timings = indexing.timings || {};
+  const seconds = (value) => Number(value || 0).toFixed(2);
+  const phases = [
+    `download ${seconds(timings.download_seconds)}s`,
+    `chunking ${seconds(timings.chunking_seconds)}s`,
+    `embedding ${seconds(timings.embedding_seconds)}s`,
+  ].join(", ");
+  const shortCommit = commit ? `, commit ${commit.slice(0, 8)}` : "";
+
+  if (indexing.source === "built") {
+    return `Indexed in ${seconds(timings.total_seconds)}s (${phases}${shortCommit}).`;
+  }
+  const source = indexing.source === "disk" ? "saved disk index" : "in-memory index";
+  return `Loaded ${source} in ${seconds(indexing.load_seconds)}s; original indexing took ${seconds(
+    timings.total_seconds
+  )}s (${phases}${shortCommit}).`;
 }
 
 export default function App() {
@@ -34,7 +57,7 @@ export default function App() {
 
     setLoading(true);
     try {
-      const response = await fetch("/api/repo/search", {
+      const response = await fetch("/api/repo/answer", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ repo_url: repoUrl, question, top_k: 5 }),
@@ -89,7 +112,7 @@ export default function App() {
         </div>
 
         <button type="submit" disabled={loading}>
-          {loading ? "Searching chunks..." : "Search chunks"}
+          {loading ? "Indexing and answering..." : "Ask"}
         </button>
       </form>
 
@@ -102,6 +125,8 @@ export default function App() {
             {result.chunk_count} chunks, branch: {result.default_branch})
           </h2>
 
+          <p>{formatIndexing(result.indexing, result.commit)}</p>
+
           {result.warnings?.length > 0 && (
             <section role="alert" aria-label="Index warnings">
               <h3>Warnings</h3>
@@ -113,21 +138,38 @@ export default function App() {
             </section>
           )}
 
-          {result.results.length === 0 ? (
-            <p>No matching chunks found.</p>
-          ) : (
-            <ol>
-              {result.results.map((chunk, index) => (
-                <li key={`${chunk.path}-${chunk.start_line}-${index}`}>
-                  <h3>
-                    {chunk.path}:{chunk.start_line}-{chunk.end_line} (score{" "}
-                    {chunk.score.toFixed(3)})
-                  </h3>
-                  <pre>{chunk.text}</pre>
-                </li>
-              ))}
-            </ol>
-          )}
+          <section>
+            <h2>Answer</h2>
+            <pre>{result.answer}</pre>
+            {result.usage && (
+              <p>
+                Tokens: prompt {result.usage.prompt_tokens}, completion{" "}
+                {result.usage.completion_tokens}, total{" "}
+                {result.usage.total_tokens}
+                {result.finish_reason ? ` (finish: ${result.finish_reason})` : ""}
+              </p>
+            )}
+          </section>
+
+          <section>
+            <h2>Chunks used</h2>
+            {result.chunks.length === 0 ? (
+              <p>No chunks were sent to the model.</p>
+            ) : (
+              <ol>
+                {result.chunks.map((chunk) => (
+                  <li key={`${chunk.label}-${chunk.path}-${chunk.start_line}`}>
+                    <h3>
+                      [{chunk.label}] {chunk.path}:{chunk.start_line}-
+                      {chunk.end_line} (score {chunk.score.toFixed(3)}
+                      {chunk.truncated ? ", truncated" : ""})
+                    </h3>
+                    <pre>{chunk.text}</pre>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
         </section>
       )}
     </main>

@@ -1,13 +1,18 @@
 # STATE.md
 
-Done: step 2 - fixed-size line chunking (40 lines, file paths and line ranges), fastembed bge-small (`BAAI/bge-small-en-v1.5`) embeddings, in-memory one-repo index cache, and `POST /api/repo/search` top-k search; React page shows matching chunks with file:line ranges and index warnings. Raised limits (200 KB/file, 3 MB total, 3000 chunks) so `zidi-abderrahmen/tawsil-food` indexes all 241 text files (1433 chunks, 156 in `supabase/`, including `supabase/migrations/20261119120000_create_orders.sql`); every skipped/truncated file now produces a warning shown on screen. Tests pass (26).
+Done: step 3 - Groq answer endpoint (`POST /api/repo/answer`) with chunk-only/not-enough prompt (also forbids claims about code not provided, including similar other tables), `[n]` citations mapped to file/line chunks shown below the answer, 1000-token output limit with ~3000-token prompt budget (~4000 total), `finish_reason` check with cut-off warning, Groq usage tokens logged and shown, clear 429 message, and `GROQ_MODEL`/`GROQ_API_KEY` in `.env` (`.env.example` added, no OpenRouter). React page shows the answer, usage tokens, used chunks, indexing source, and separate download/chunking/embedding timings. Index is saved to `.cache/indexes/` keyed by owner, repo, and commit; restart loads from disk without re-indexing. Tests pass (36).
 
-Next: step 3 - generate answers with file/line citations from retrieved chunks (Groq first, OpenRouter backup), with no real LLM calls in tests.
+Next: step 4 - code-aware chunking with Tree-sitter (Python first), keeping the current search/answer flow.
 
 Known problems:
+- Stale/old-version chunks can be retrieved: a chunk showing `create_orders` with only two parameters is not from the newest migration, which includes `p_idempotency_key`. Search has no version/recency preference for duplicate or superseded definitions.
+- RLS answers still overgeneralize slightly; prompt wording reduces this but cannot guarantee it. Keep RLS overgeneralization as a test case for step 8.
+- Token quota is the tighter limit: at ~2,600 tokens per question, a 200K daily token limit is roughly 75 questions; tokens run out before request limits.
+- OpenRouter fallback is not implemented yet.
+- No live Groq call was made here because `GROQ_API_KEY` is empty; tests use a mocked/injected chat function. Add a real key to `.env`.
+- Cold indexing of `zidi-abderrahmen/tawsil-food` took 214.88s total (download 68.94s, chunking 0.011s, embedding 145.92s); disk reload took 0.63s. Sequential raw file downloads and CPU embedding are slow on Render free.
 - Splitting is simple fixed-size lines, not code-aware Tree-sitter chunking yet.
-- Limits still exist for very large repos (200 KB/file, 3 MB total text, 3000 chunks); anything dropped is now reported as a warning instead of silently skipped.
-- First search downloads the bge-small model (~67 MB) via fastembed, so cold start is slow; only the latest repo index is cached in memory.
-- System Node/npm is not installed; frontend build and dev server were verified using a temporary Node in `/tmp/opencode/node/bin`.
+- Limits still exist for very large repos (200 KB/file, 3 MB total text, 3000 chunks); anything dropped is reported as a warning.
+- System Node/npm is not installed; frontend build was verified using temporary Node in `/tmp/opencode/node/bin`.
 - Production frontend API URL/CORS is not configured yet; the Vite dev server proxies `/api` to `http://localhost:8000`.
 - No GitHub token support; unauthenticated GitHub API is limited to 60 requests/hour.

@@ -1,0 +1,241 @@
+import io
+import json
+import os
+import tempfile
+import unittest
+import urllib.error
+from unittest import mock
+
+from backend.answer import answer_repo
+from backend.llm import (
+    MAX_ANSWER_TOKENS,
+    MAX_PROMPT_TOKENS,
+    MAX_REQUEST_TOKENS,
+    LLMConfigError,
+    GroqResult,
+    RateLimitError,
+    build_messages,
+    call_groq,
+    estimate_request_tokens,
+)
+
+
+class FakeFetcher:
+    def __init__(self, responses):
+        self.responses = responses
+        self.urls = []
+
+    def __call__(self, url):
+        self.urls.append(url)
+        return self.responses[url]
+
+
+def make_chunk(index, text_length=2000):
+    return {
+        "path": f"src/file{index}.py",
+        "start_line": index * 40 + 1,
+        "end_line": index * 40 + 40,
+        "score": 0.9 - index * 0.01,
+        "text": f"chunk {index} " + "x" * text_length,
+    }
+
+
+class BuildMessagesTests(unittest.TestCase):
+    def test_prompt_stays_under_request_budget_and_keeps_labels(self):
+        chunks = [make_chunk(i) for i in range(6)]
+        messages, used = build_messages("Where is the logic?", chunks)
+        self.assertGreaterEqual(len(used), 1)
+        self.assertLessEqual(len(used), len(chunks))
+        self.assertEqual([chunk["label"] for chunk in used], list(range(1, len(used) + 1)))
+        self.assertLessEqual(
+            estimate_request_tokens(messages, max_answer_tokens=MAX_ANSWER_TOKENS),
+            MAX_REQUEST_TOKENS,
+        )
+        system = messages[0]["content"].lower()
+        user = messages[1]["content"]
+        self.assertIn("only", system)
+        self.assertIn("not enough", system)
+        self.assertIn("untrusted data", system)
+        self.assertIn("not given", system)
+        self.assertIn("other tables", system)
+        self.assertIn("[1] src/file0.py:1-40", user)
+        self.assertIn("Where is the logic?", user)
+
+    def test_output_limit_is_raised_within_request_budget(self):
+        self.assertGreaterEqual(MAX_ANSWER_TOKENS, 1000)
+        self.assertEqual(MAX_ANSWER_TOKENS + MAX_PROMPT_TOKENS, MAX_REQUEST_TOKENS)
+
+    def test_huge_first_chunk_is_truncated_to_fit_budget(self):
+        chunks = [make_chunk(0, text_length=20_000)]
+        messages, used = build_messages("What does it do?", chunks)
+        self.assertEqual(len(used), 1)
+        self.assertTrue(used[0]["truncated"])
+        self.assertLessEqual(
+            estimate_request_tokens(messages, max_answer_tokens=MAX_ANSWER_TOKENS),
+            MAX_REQUEST_TOKENS,
+        )
+
+
+class GroqCallTests(unittest.TestCase):
+    def test_missing_api_key_raises_clear_config_error(self):
+        with mock.patch.dict(
+            os.environ,
+            {"GROQ_MODEL": "test-model", "GROQ_API_KEY": ""},
+        ):
+            with self.assertRaises(LLMConfigError) as context:
+                call_groq([{"role": "user", "content": "hi"}])
+        self.assertIn("GROQ_API_KEY", str(context.exception))
+
+    def test_429_raises_clear_rate_limit_error(self):
+        error = urllib.error.HTTPError(
+            "https://api.groq.com/openai/v1/chat/completions",
+            429,
+            "Too Many Requests",
+            {},
+            io.BytesIO(b'{"error":{"message":"rate limited"}}'),
+        )
+        with mock.patch.dict(
+            os.environ,
+            {"GROQ_MODEL": "test-model", "GROQ_API_KEY": "test-key"},
+        ):
+            with mock.patch("urllib.request.urlopen", side_effect=error):
+                with self.assertRaises(RateLimitError) as context:
+                    call_groq([{"role": "user", "content": "hi"}])
+        message = str(context.exception)
+        self.assertIn("429", message)
+        self.assertIn("rate limit", message.lower())
+        self.assertIn("wait", message.lower())
+
+    def _make_response(self, content, finish_reason="stop", usage=None):
+        response = mock.Mock()
+        payload = {
+            "choices": [{"message": {"content": content}, "finish_reason": finish_reason}],
+            "usage": usage
+            or {"prompt_tokens": 120, "completion_tokens": 45, "total_tokens": 165},
+        }
+        response.read.return_value = json.dumps(payload).encode()
+        response.__enter__ = mock.Mock(return_value=response)
+        response.__exit__ = mock.Mock(return_value=False)
+        return response
+
+    def test_uses_model_name_from_env_and_returns_answer_with_usage(self):
+        response = self._make_response("Use [1].")
+        with mock.patch.dict(
+            os.environ,
+            {"GROQ_MODEL": "env-model-name", "GROQ_API_KEY": "test-key"},
+        ):
+            with mock.patch("urllib.request.urlopen", return_value=response) as urlopen:
+                with self.assertLogs("backend.llm", level="INFO") as logs:
+                    result = call_groq([{"role": "user", "content": "hi"}])
+        self.assertEqual(result.answer, "Use [1].")
+        self.assertEqual(result.finish_reason, "stop")
+        self.assertFalse(result.truncated)
+        self.assertEqual(
+            result.usage,
+            {"prompt_tokens": 120, "completion_tokens": 45, "total_tokens": 165},
+        )
+        logged = "\n".join(logs.output)
+        self.assertIn("prompt_tokens=120", logged)
+        self.assertIn("completion_tokens=45", logged)
+        self.assertIn("total_tokens=165", logged)
+        request = urlopen.call_args.args[0]
+        payload = json.loads(request.data.decode("utf-8"))
+        self.assertEqual(payload["model"], "env-model-name")
+        self.assertEqual(payload["max_tokens"], MAX_ANSWER_TOKENS)
+
+    def test_length_finish_reason_marks_answer_truncated(self):
+        response = self._make_response(
+            "cut off answer",
+            finish_reason="length",
+            usage={"prompt_tokens": 50, "completion_tokens": 100, "total_tokens": 150},
+        )
+        with mock.patch.dict(
+            os.environ,
+            {"GROQ_MODEL": "env-model-name", "GROQ_API_KEY": "test-key"},
+        ):
+            with mock.patch("urllib.request.urlopen", return_value=response):
+                result = call_groq([{"role": "user", "content": "hi"}])
+        self.assertEqual(result.finish_reason, "length")
+        self.assertTrue(result.truncated)
+
+
+class AnswerRepoTests(unittest.TestCase):
+    def _run_answer(self, chat_result):
+        with tempfile.TemporaryDirectory() as tmp:
+            commit_url = "https://api.github.com/repos/acme/demo/commits?per_page=1"
+            meta_url = "https://api.github.com/repos/acme/demo"
+            tree_url = "https://api.github.com/repos/acme/demo/git/trees/main?recursive=1"
+            raw_url = "https://raw.githubusercontent.com/acme/demo/main/a.py"
+            responses = {
+                commit_url: [{"sha": "abc123"}],
+                meta_url: {"size": 10, "private": False, "default_branch": "main"},
+                tree_url: {
+                    "truncated": False,
+                    "tree": [{"path": "a.py", "type": "blob", "size": 12}],
+                },
+            }
+            captured = {}
+
+            def fake_chat(messages):
+                captured["messages"] = messages
+                return chat_result
+
+            result = answer_repo(
+                "https://github.com/acme/demo",
+                "where is hello?",
+                top_k=3,
+                fetch_json=FakeFetcher(responses),
+                fetch_bytes=FakeFetcher({raw_url: b"hello = 1\nworld = 2\n"}),
+                embed_passages=lambda texts: [[1.0, 0.0] for _ in texts],
+                embed_query=lambda q: [1.0, 0.0],
+                index_dir=tmp,
+                chat_fn=fake_chat,
+            )
+        return result, captured
+
+    def test_answer_repo_returns_answer_usage_and_used_chunks(self):
+        result, captured = self._run_answer(
+            GroqResult(
+                answer="The answer is in [1].",
+                finish_reason="stop",
+                truncated=False,
+                usage={"prompt_tokens": 100, "completion_tokens": 20, "total_tokens": 120},
+            )
+        )
+        self.assertEqual(result["answer"], "The answer is in [1].")
+        self.assertEqual(result["finish_reason"], "stop")
+        self.assertEqual(
+            result["usage"],
+            {"prompt_tokens": 100, "completion_tokens": 20, "total_tokens": 120},
+        )
+        self.assertEqual(result["commit"], "abc123")
+        self.assertEqual(result["indexing"]["source"], "built")
+        self.assertEqual(len(result["chunks"]), 1)
+        chunk = result["chunks"][0]
+        self.assertEqual(chunk["label"], 1)
+        self.assertEqual(chunk["path"], "a.py")
+        self.assertEqual((chunk["start_line"], chunk["end_line"]), (1, 2))
+        self.assertLessEqual(result["request_tokens_estimate"], MAX_REQUEST_TOKENS)
+        self.assertIn("[1] a.py:1-2", captured["messages"][1]["content"])
+        self.assertIn("hello = 1", captured["messages"][1]["content"])
+        self.assertFalse(any("cut off" in w for w in result["warnings"]))
+
+    def test_answer_repo_warns_when_answer_is_cut_off(self):
+        result, _ = self._run_answer(
+            GroqResult(
+                answer="Partial answer",
+                finish_reason="length",
+                truncated=True,
+                usage={"prompt_tokens": 100, "completion_tokens": 1000, "total_tokens": 1100},
+            )
+        )
+        self.assertEqual(result["finish_reason"], "length")
+        self.assertEqual(
+            result["usage"],
+            {"prompt_tokens": 100, "completion_tokens": 1000, "total_tokens": 1100},
+        )
+        self.assertTrue(any("cut off" in warning for warning in result["warnings"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

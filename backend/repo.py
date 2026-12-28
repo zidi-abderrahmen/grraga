@@ -78,7 +78,7 @@ def parse_repo_url(repo_url: str) -> tuple[str, str]:
     return owner, repo
 
 
-def _request_json(url: str) -> dict[str, Any]:
+def _request_json(url: str) -> Any:
     request = urllib.request.Request(
         url,
         headers={
@@ -102,19 +102,36 @@ def _request_json(url: str) -> dict[str, Any]:
     except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
         raise GitHubAPIError("Could not reach the GitHub API.") from exc
 
-    if not isinstance(data, dict):
+    if not isinstance(data, (dict, list)):
         raise GitHubAPIError("Unexpected response from the GitHub API.")
     return data
 
 
+def get_latest_commit_sha(
+    owner: str,
+    repo: str,
+    fetch_json: Callable[[str], Any] = _request_json,
+) -> str:
+    """Return the latest commit SHA on the repository's default branch."""
+    data = fetch_json(f"{GITHUB_API}/repos/{owner}/{repo}/commits?per_page=1")
+    if not isinstance(data, list) or not data or not isinstance(data[0], dict):
+        raise GitHubAPIError("Could not read the latest commit from GitHub.")
+    sha = data[0].get("sha")
+    if not isinstance(sha, str) or not sha:
+        raise GitHubAPIError("GitHub API did not return a commit SHA.")
+    return sha
+
+
 def list_repo_files(
     repo_url: str,
-    fetch_json: Callable[[str], dict[str, Any]] = _request_json,
+    fetch_json: Callable[[str], Any] = _request_json,
 ) -> dict[str, Any]:
     """Validate a public repo and return a limited list of its files."""
     owner, repo = parse_repo_url(repo_url)
 
     meta = fetch_json(f"{GITHUB_API}/repos/{owner}/{repo}")
+    if not isinstance(meta, dict):
+        raise GitHubAPIError("Unexpected repository details from the GitHub API.")
     if meta.get("private"):
         raise RepoNotFound("Repository is private. Only public repos are supported.")
 
@@ -132,6 +149,8 @@ def list_repo_files(
     tree = fetch_json(
         f"{GITHUB_API}/repos/{owner}/{repo}/git/trees/{quoted_branch}?recursive=1"
     )
+    if not isinstance(tree, dict):
+        raise GitHubAPIError("Unexpected file list from the GitHub API.")
     if tree.get("truncated"):
         raise TooManyFiles(f"Repository has more than {MAX_FILES} files.")
 
