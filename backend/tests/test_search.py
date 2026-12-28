@@ -1,4 +1,6 @@
+import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from backend.chunking import (
@@ -207,10 +209,12 @@ class SearchTests(unittest.TestCase):
 
     def test_build_index_and_search_repo_end_to_end(self):
         clear_index_cache()
+        commit_url = "https://api.github.com/repos/acme/demo/commits?per_page=1"
         meta_url = "https://api.github.com/repos/acme/demo"
         tree_url = "https://api.github.com/repos/acme/demo/git/trees/main?recursive=1"
         raw_url = "https://raw.githubusercontent.com/acme/demo/main/a.py"
         responses = {
+            commit_url: [{"sha": "abc123"}],
             meta_url: {"size": 10, "private": False, "default_branch": "main"},
             tree_url: {
                 "truncated": False,
@@ -232,14 +236,93 @@ class SearchTests(unittest.TestCase):
             fetch_bytes=FakeFetcher({raw_url: b"hello = 1\nworld = 2\n"}),
             embed_passages=fake_embed_passages,
             embed_query=lambda q: [1.0, 0.0],
+            index_dir=None,
         )
         self.assertEqual(result["owner"], "acme")
+        self.assertEqual(result["commit"], "abc123")
+        self.assertEqual(result["indexing"]["source"], "built")
         self.assertEqual(result["chunk_count"], 1)
         self.assertEqual(result["results"][0]["path"], "a.py")
         self.assertEqual(result["results"][0]["start_line"], 1)
         self.assertEqual(result["results"][0]["end_line"], 2)
         self.assertEqual(result["warnings"], [])
         self.assertIn("hello = 1", passages[0])
+        for key in [
+            "download_seconds",
+            "chunking_seconds",
+            "embedding_seconds",
+            "total_seconds",
+        ]:
+            self.assertIn(key, result["indexing"]["timings"])
+            self.assertGreaterEqual(result["indexing"]["timings"][key], 0.0)
+
+    def test_index_is_reused_from_disk_after_memory_clear(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            clear_index_cache()
+            commit_url = "https://api.github.com/repos/acme/demo/commits?per_page=1"
+            meta_url = "https://api.github.com/repos/acme/demo"
+            tree_url = "https://api.github.com/repos/acme/demo/git/trees/main?recursive=1"
+            raw_url = "https://raw.githubusercontent.com/acme/demo/main/a.py"
+            responses = {
+                commit_url: [{"sha": "abc123"}],
+                meta_url: {"size": 10, "private": False, "default_branch": "main"},
+                tree_url: {
+                    "truncated": False,
+                    "tree": [{"path": "a.py", "type": "blob", "size": 12}],
+                },
+            }
+            fetch_bytes_calls = []
+            embed_calls = []
+
+            def fetch_bytes(url):
+                fetch_bytes_calls.append(url)
+                return b"hello = 1\nworld = 2\n"
+
+            def embed_passages(texts):
+                embed_calls.append(texts)
+                return [[1.0, 0.0] for _ in texts]
+
+            first = search_repo(
+                "https://github.com/acme/demo",
+                "where is hello?",
+                fetch_json=FakeFetcher(responses),
+                fetch_bytes=fetch_bytes,
+                embed_passages=embed_passages,
+                embed_query=lambda q: [1.0, 0.0],
+                index_dir=tmp,
+            )
+            self.assertEqual(first["indexing"]["source"], "built")
+            self.assertEqual(fetch_bytes_calls, [raw_url])
+            self.assertEqual(len(embed_calls), 1)
+            cached_files = list(Path(tmp).iterdir())
+            self.assertEqual(len(cached_files), 1)
+            self.assertIn("acme__demo__abc123", cached_files[0].name)
+
+            clear_index_cache()  # simulate backend restart
+            json_calls = []
+
+            def fetch_json_disk(url):
+                json_calls.append(url)
+                return responses[url]
+
+            def fail(*args, **kwargs):
+                raise AssertionError("cached index should avoid downloads/embeddings")
+
+            second = search_repo(
+                "https://github.com/acme/demo",
+                "where is hello?",
+                fetch_json=fetch_json_disk,
+                fetch_bytes=fail,
+                embed_passages=fail,
+                embed_query=lambda q: [1.0, 0.0],
+                index_dir=tmp,
+            )
+            self.assertEqual(json_calls, [commit_url])
+            self.assertEqual(second["indexing"]["source"], "disk")
+            self.assertEqual(second["chunk_count"], first["chunk_count"])
+            self.assertEqual(second["results"][0]["path"], "a.py")
+            self.assertGreaterEqual(second["indexing"]["load_seconds"], 0.0)
+            self.assertIn("download_seconds", second["indexing"]["timings"])
 
     def test_build_index_includes_and_chunks_sql_files(self):
         meta_url = "https://api.github.com/repos/acme/demo"

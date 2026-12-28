@@ -5,6 +5,7 @@ from __future__ import annotations
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
+from .answer import answer_repo
 from .repo import MAX_URL_LENGTH, RepoError, list_repo_files
 from .search import (
     MAX_QUESTION_LENGTH,
@@ -47,14 +48,55 @@ class SearchResult(BaseModel):
     text: str
 
 
+class IndexingInfo(BaseModel):
+    source: str
+    load_seconds: float
+    timings: dict[str, float]
+
+
 class SearchResponse(BaseModel):
     owner: str
     repo: str
     default_branch: str
+    commit: str
     file_count: int
     chunk_count: int
     warnings: list[str]
+    indexing: IndexingInfo
     results: list[SearchResult]
+
+
+class AnswerChunk(BaseModel):
+    label: int
+    path: str
+    start_line: int
+    end_line: int
+    score: float
+    text: str
+    truncated: bool = False
+
+
+class TokenUsage(BaseModel):
+    prompt_tokens: int
+    completion_tokens: int
+    total_tokens: int
+
+
+class AnswerResponse(BaseModel):
+    owner: str
+    repo: str
+    default_branch: str
+    commit: str
+    file_count: int
+    chunk_count: int
+    warnings: list[str]
+    indexing: IndexingInfo
+    question: str
+    answer: str
+    finish_reason: str
+    usage: TokenUsage
+    chunks: list[AnswerChunk]
+    request_tokens_estimate: int
 
 
 @app.get("/health")
@@ -74,5 +116,13 @@ def repo_files(payload: RepoRequest) -> dict:
 def repo_search(payload: SearchRequest) -> dict:
     try:
         return search_repo(payload.repo_url, payload.question, top_k=payload.top_k)
+    except RepoError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+
+
+@app.post("/api/repo/answer", response_model=AnswerResponse)
+def repo_answer(payload: SearchRequest) -> dict:
+    try:
+        return answer_repo(payload.repo_url, payload.question, top_k=payload.top_k)
     except RepoError as exc:
         raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc

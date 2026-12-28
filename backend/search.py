@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import json
 import math
 import os
+import re
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Callable, Sequence
 
 from .chunking import (
@@ -19,13 +23,21 @@ from .chunking import (
     Chunk,
     chunk_text,
 )
-from .repo import GitHubAPIError, RepoError, _request_json, list_repo_files, parse_repo_url
+from .repo import (
+    GitHubAPIError,
+    RepoError,
+    _request_json,
+    get_latest_commit_sha,
+    list_repo_files,
+    parse_repo_url,
+)
 
 MAX_QUESTION_LENGTH = 500
 TOP_K_DEFAULT = 5
 TOP_K_MAX = 10
 REQUEST_TIMEOUT_SECONDS = 15
 MAX_CACHED_REPOS = 1
+DEFAULT_INDEX_DIR = Path(__file__).resolve().parent.parent / ".cache" / "indexes"
 
 
 class SearchInputError(RepoError):
@@ -45,6 +57,8 @@ class RepoIndex:
     chunks: list[Chunk]
     vectors: list[list[float]]
     warnings: list[str] = field(default_factory=list)
+    commit: str = ""
+    timings: dict[str, float] = field(default_factory=dict)
 
 
 def validate_question(question: str) -> str:
@@ -177,13 +191,15 @@ def fetch_text_files(
 
 def build_index(
     repo_url: str,
-    fetch_json: Callable[[str], dict[str, Any]] = _request_json,
+    fetch_json: Callable[[str], Any] = _request_json,
     fetch_bytes: Callable[[str], bytes | None] = _request_bytes,
     embed_passages: Callable[[list[str]], list[list[float]]] | None = None,
     chunk_lines: int = 40,
     max_chunks: int = MAX_CHUNKS,
+    commit: str = "",
 ) -> RepoIndex:
     warnings: list[str] = []
+    download_start = time.perf_counter()
     listing = list_repo_files(repo_url, fetch_json=fetch_json)
     files = fetch_text_files(
         listing["owner"],
@@ -193,7 +209,9 @@ def build_index(
         fetch_bytes=fetch_bytes,
         warnings=warnings,
     )
+    download_seconds = time.perf_counter() - download_start
 
+    chunk_start = time.perf_counter()
     chunks: list[Chunk] = []
     for path, text in files:
         file_chunks = chunk_text(
@@ -212,19 +230,31 @@ def build_index(
             )
         else:
             chunks.extend(file_chunks)
+    chunking_seconds = time.perf_counter() - chunk_start
 
     if embed_passages is None:
         from .embeddings import embed_passages as default_embed_passages
 
         embed_passages = default_embed_passages
 
+    embed_start = time.perf_counter()
     try:
         vectors = embed_passages([chunk.text for chunk in chunks]) if chunks else []
     except Exception as exc:  # fastembed/onnx runtime failures
         raise EmbeddingError("Could not create embeddings for this repository.") from exc
+    embedding_seconds = time.perf_counter() - embed_start
 
     if len(vectors) != len(chunks):
         raise EmbeddingError("Embedding count did not match chunk count.")
+
+    timings = {
+        "download_seconds": round(download_seconds, 4),
+        "chunking_seconds": round(chunking_seconds, 4),
+        "embedding_seconds": round(embedding_seconds, 4),
+        "total_seconds": round(
+            download_seconds + chunking_seconds + embedding_seconds, 4
+        ),
+    }
 
     return RepoIndex(
         owner=listing["owner"],
@@ -234,6 +264,8 @@ def build_index(
         chunks=chunks,
         vectors=vectors,
         warnings=warnings,
+        commit=commit,
+        timings=timings,
     )
 
 
@@ -292,56 +324,175 @@ def clear_index_cache() -> None:
         _index_cache.clear()
 
 
+def _safe_part(value: str) -> str:
+    return re.sub(r"[^A-Za-z0-9_.-]+", "_", value)
+
+
+def _index_file(directory: Path, owner: str, repo: str, commit: str) -> Path:
+    name = f"{_safe_part(owner.lower())}__{_safe_part(repo.lower())}__{_safe_part(commit)}.json"
+    return directory / name
+
+
+def _save_index(path: Path, index: RepoIndex) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "owner": index.owner,
+        "repo": index.repo,
+        "default_branch": index.default_branch,
+        "file_count": index.file_count,
+        "commit": index.commit,
+        "warnings": index.warnings,
+        "timings": index.timings,
+        "chunks": [
+            {
+                "path": chunk.path,
+                "start_line": chunk.start_line,
+                "end_line": chunk.end_line,
+                "text": chunk.text,
+            }
+            for chunk in index.chunks
+        ],
+        "vectors": index.vectors,
+    }
+    temp_path = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    try:
+        with temp_path.open("w", encoding="utf-8") as handle:
+            json.dump(payload, handle)
+        os.replace(temp_path, path)
+    finally:
+        if temp_path.exists():
+            temp_path.unlink(missing_ok=True)
+
+
+def _load_index(path: Path, expected_commit: str) -> RepoIndex:
+    with path.open("r", encoding="utf-8") as handle:
+        data = json.load(handle)
+    if not isinstance(data, dict) or data.get("commit") != expected_commit:
+        raise ValueError("Cached index did not match commit.")
+    raw_chunks = data["chunks"]
+    raw_vectors = data["vectors"]
+    if not isinstance(raw_chunks, list) or not isinstance(raw_vectors, list):
+        raise ValueError("Invalid cached index.")
+    chunks = [
+        Chunk(
+            path=item["path"],
+            start_line=int(item["start_line"]),
+            end_line=int(item["end_line"]),
+            text=item["text"],
+        )
+        for item in raw_chunks
+    ]
+    vectors = [[float(value) for value in vector] for vector in raw_vectors]
+    if len(chunks) != len(vectors):
+        raise ValueError("Invalid cached index vectors.")
+    return RepoIndex(
+        owner=str(data["owner"]),
+        repo=str(data["repo"]),
+        default_branch=str(data["default_branch"]),
+        file_count=int(data["file_count"]),
+        chunks=chunks,
+        vectors=vectors,
+        warnings=[str(message) for message in data.get("warnings", [])],
+        commit=str(data["commit"]),
+        timings={
+            str(key): float(value)
+            for key, value in data.get("timings", {}).items()
+        },
+    )
+
+
 def get_index(
     repo_url: str,
-    fetch_json: Callable[[str], dict[str, Any]] = _request_json,
+    fetch_json: Callable[[str], Any] = _request_json,
     fetch_bytes: Callable[[str], bytes | None] = _request_bytes,
     embed_passages: Callable[[list[str]], list[list[float]]] | None = None,
-) -> RepoIndex:
+    index_dir: Path | str | None = DEFAULT_INDEX_DIR,
+) -> tuple[RepoIndex, str, float]:
+    start = time.perf_counter()
     owner, repo = parse_repo_url(repo_url)
-    key = f"{owner.lower()}/{repo.lower()}"
+    commit = get_latest_commit_sha(owner, repo, fetch_json=fetch_json)
+    key = f"{owner.lower()}/{repo.lower()}@{commit}"
     with _cache_lock:
         cached = _index_cache.get(key)
         if cached is not None:
-            return cached
+            return cached, "memory", time.perf_counter() - start
+
+    directory = Path(index_dir) if index_dir is not None else None
+    if directory is not None:
+        path = _index_file(directory, owner, repo, commit)
+        if path.is_file():
+            try:
+                loaded = _load_index(path, expected_commit=commit)
+            except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError):
+                loaded = None
+            if loaded is not None:
+                with _cache_lock:
+                    if len(_index_cache) >= MAX_CACHED_REPOS:
+                        _index_cache.clear()
+                    _index_cache[key] = loaded
+                return loaded, "disk", time.perf_counter() - start
 
     index = build_index(
         repo_url,
         fetch_json=fetch_json,
         fetch_bytes=fetch_bytes,
         embed_passages=embed_passages,
+        commit=commit,
     )
+    if directory is not None:
+        try:
+            _save_index(_index_file(directory, owner, repo, commit), index)
+        except OSError as exc:
+            index.warnings.append(f"Could not save index to disk: {exc}")
     with _cache_lock:
         if len(_index_cache) >= MAX_CACHED_REPOS:
             _index_cache.clear()
         _index_cache[key] = index
-    return index
+    return index, "built", 0.0
+
+
+def response_metadata(
+    index: RepoIndex, source: str, load_seconds: float
+) -> dict[str, Any]:
+    return {
+        "owner": index.owner,
+        "repo": index.repo,
+        "default_branch": index.default_branch,
+        "commit": index.commit,
+        "file_count": index.file_count,
+        "chunk_count": len(index.chunks),
+        "warnings": list(index.warnings),
+        "indexing": {
+            "source": source,
+            "load_seconds": round(load_seconds, 4),
+            "timings": {
+                key: round(float(value), 4)
+                for key, value in index.timings.items()
+            },
+        },
+    }
 
 
 def search_repo(
     repo_url: str,
     question: str,
     top_k: int = TOP_K_DEFAULT,
-    fetch_json: Callable[[str], dict[str, Any]] = _request_json,
+    fetch_json: Callable[[str], Any] = _request_json,
     fetch_bytes: Callable[[str], bytes | None] = _request_bytes,
     embed_passages: Callable[[list[str]], list[list[float]]] | None = None,
     embed_query: Callable[[str], list[float]] | None = None,
+    index_dir: Path | str | None = DEFAULT_INDEX_DIR,
 ) -> dict[str, Any]:
     cleaned = validate_question(question)
     validate_top_k(top_k)
-    index = get_index(
+    index, source, load_seconds = get_index(
         repo_url,
         fetch_json=fetch_json,
         fetch_bytes=fetch_bytes,
         embed_passages=embed_passages,
+        index_dir=index_dir,
     )
     results = search_index(index, cleaned, top_k=top_k, embed_query=embed_query)
-    return {
-        "owner": index.owner,
-        "repo": index.repo,
-        "default_branch": index.default_branch,
-        "file_count": index.file_count,
-        "chunk_count": len(index.chunks),
-        "warnings": index.warnings,
-        "results": results,
-    }
+    response = response_metadata(index, source, load_seconds)
+    response["results"] = results
+    return response
