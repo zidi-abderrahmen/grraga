@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import gzip
+import json
 import queue
 import threading
 from pathlib import Path
@@ -16,6 +18,7 @@ from .llm import (
     build_messages,
     call_groq,
     estimate_request_tokens,
+    get_configured_model,
 )
 from .search import (
     DEFAULT_INDEX_DIR,
@@ -32,6 +35,8 @@ from .search import (
 )
 
 _USAGE_KEYS = ("prompt_tokens", "completion_tokens", "total_tokens")
+COMPARE_SIDES = (("simple", "simple"), ("code-aware", "code_aware"))
+SAVED_COMPARE_DIR = Path(__file__).resolve().parent / "prebuilt_compare"
 
 
 def _normalize_usage(raw_usage: Any) -> dict[str, int]:
@@ -115,9 +120,113 @@ def answer_repo(
             "request_tokens_estimate": estimate_request_tokens(
                 messages, max_answer_tokens=MAX_ANSWER_TOKENS
             ),
+            "model": get_configured_model(),
+            "saved": False,
+            "saved_at": "",
         }
     )
     return response
+
+
+def compare_repo(
+    repo_url: str,
+    question: str,
+    top_k: int = TOP_K_DEFAULT,
+    answer_fn: Callable[..., dict[str, Any]] | None = None,
+    progress: Callable[[dict[str, Any]], None] | None = None,
+    model: str = "",
+) -> dict[str, Any]:
+    """Run simple and code-aware answers, isolating failures per side."""
+    cleaned = validate_question(question)
+    validate_top_k(top_k)
+    run = answer_fn if answer_fn is not None else answer_repo
+    comparison: dict[str, Any] = {
+        "question": cleaned,
+        "saved": False,
+        "saved_at": "",
+        "model": model or get_configured_model(),
+        "simple": None,
+        "code_aware": None,
+    }
+    for mode, key in COMPARE_SIDES:
+        def mode_progress(event: dict[str, Any], side_mode: str = mode) -> None:
+            if progress is not None:
+                progress({**event, "mode": side_mode})
+
+        try:
+            result = run(
+                repo_url,
+                cleaned,
+                top_k=top_k,
+                mode=mode,
+                progress=mode_progress if progress is not None else None,
+            )
+            side = {
+                "mode": mode,
+                "ok": True,
+                "status": 200,
+                "error": "",
+                "result": result,
+            }
+            if isinstance(result, dict) and result.get("model") and not model:
+                comparison["model"] = str(result["model"])
+        except RepoError as exc:
+            side = {
+                "mode": mode,
+                "ok": False,
+                "status": exc.status_code,
+                "error": str(exc),
+                "result": None,
+            }
+        except Exception:
+            side = {
+                "mode": mode,
+                "ok": False,
+                "status": 502,
+                "error": "Unexpected server error.",
+                "result": None,
+            }
+        comparison[key] = side
+    return comparison
+
+
+def load_saved_comparisons(
+    directory: Path | str | None = SAVED_COMPARE_DIR,
+) -> list[dict[str, Any]]:
+    """Load bundled saved comparison results without calling any model."""
+    if directory is None:
+        return []
+    folder = Path(directory)
+    if not folder.is_dir():
+        return []
+    entries: list[dict[str, Any]] = []
+    for path in sorted(folder.iterdir()):
+        if not path.is_file():
+            continue
+        try:
+            if path.name.endswith(".json.gz"):
+                with gzip.open(path, "rt", encoding="utf-8") as handle:
+                    data = json.load(handle)
+            elif path.name.endswith(".json"):
+                with path.open("r", encoding="utf-8") as handle:
+                    data = json.load(handle)
+            else:
+                continue
+        except (OSError, ValueError, UnicodeDecodeError):
+            continue
+        if isinstance(data, dict):
+            raw_entries = data.get("comparisons", [])
+        elif isinstance(data, list):
+            raw_entries = data
+        else:
+            continue
+        for entry in raw_entries:
+            if not isinstance(entry, dict):
+                continue
+            if not entry.get("question") or not entry.get("simple") or not entry.get("code_aware"):
+                continue
+            entries.append(entry)
+    return entries
 
 
 def stream_answer_events(
@@ -139,6 +248,46 @@ def stream_answer_events(
             result = run(
                 repo_url, question, top_k=top_k, mode=mode, progress=progress
             )
+            events.put({"type": "result", "data": result})
+        except RepoError as exc:
+            events.put(
+                {"type": "error", "status": exc.status_code, "detail": str(exc)}
+            )
+        except Exception:
+            events.put(
+                {
+                    "type": "error",
+                    "status": 502,
+                    "detail": "Unexpected server error.",
+                }
+            )
+        finally:
+            events.put(None)
+
+    threading.Thread(target=worker, daemon=True).start()
+    while True:
+        event = events.get()
+        if event is None:
+            break
+        yield event
+
+
+def stream_compare_events(
+    repo_url: str,
+    question: str,
+    top_k: int = TOP_K_DEFAULT,
+    compare_fn: Callable[..., dict[str, Any]] | None = None,
+) -> Iterator[dict[str, Any]]:
+    """Run a comparison in a worker and yield progress/result events."""
+    run = compare_fn if compare_fn is not None else compare_repo
+    events: queue.Queue[dict[str, Any] | None] = queue.Queue()
+
+    def progress(event: dict[str, Any]) -> None:
+        events.put({"type": "progress", **event})
+
+    def worker() -> None:
+        try:
+            result = run(repo_url, question, top_k=top_k, progress=progress)
             events.put({"type": "result", "data": result})
         except RepoError as exc:
             events.put(

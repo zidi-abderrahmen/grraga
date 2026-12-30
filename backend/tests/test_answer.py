@@ -9,8 +9,8 @@ from unittest import mock
 from fastapi.testclient import TestClient
 
 from backend import main as main_module
-from backend.answer import answer_repo
-from backend.search import RepoTooManyChunks
+from backend.answer import answer_repo, compare_repo
+from backend.search import RepoTooManyChunks, SearchInputError
 from backend.llm import (
     MAX_ANSWER_TOKENS,
     MAX_PROMPT_TOKENS,
@@ -379,6 +379,80 @@ class AnswerStreamTests(unittest.TestCase):
         self.assertEqual(events[-1]["type"], "error")
         self.assertEqual(events[-1]["status"], 413)
         self.assertIn("150", events[-1]["detail"])
+
+
+class CompareTests(unittest.TestCase):
+    def test_compare_runs_both_modes_and_keeps_other_side_on_429(self):
+        modes = []
+
+        def fake_answer(repo_url, question, top_k=5, mode="simple", progress=None):
+            modes.append(mode)
+            if mode == "simple":
+                raise RateLimitError("Groq rate limit reached (429).")
+            return {
+                "question": question,
+                "answer": "Code-aware answer [1].",
+                "chunks": [],
+                "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
+                "model": "test-model",
+            }
+
+        result = compare_repo(
+            "https://github.com/pallets/markupsafe",
+            "How does Markup.format work?",
+            answer_fn=fake_answer,
+        )
+        self.assertEqual(modes, ["simple", "code-aware"])
+        self.assertFalse(result["saved"])
+        self.assertFalse(result["simple"]["ok"])
+        self.assertEqual(result["simple"]["status"], 429)
+        self.assertIn("429", result["simple"]["error"])
+        self.assertIsNone(result["simple"]["result"])
+        self.assertTrue(result["code_aware"]["ok"])
+        self.assertEqual(
+            result["code_aware"]["result"]["answer"], "Code-aware answer [1]."
+        )
+        self.assertEqual(result["model"], "test-model")
+
+    def test_compare_validates_question_before_calling_model(self):
+        def fail(*args, **kwargs):
+            raise AssertionError("invalid question must not call the model")
+
+        with self.assertRaises(SearchInputError):
+            compare_repo(
+                "https://github.com/pallets/markupsafe",
+                "   ",
+                answer_fn=fail,
+            )
+
+    def test_saved_compare_demos_load_without_calling_groq(self):
+        client = TestClient(main_module.app)
+        with mock.patch(
+            "backend.llm.call_groq",
+            side_effect=AssertionError("saved demos must not call Groq"),
+        ):
+            response = client.get("/api/repo/compare/demos")
+        self.assertEqual(response.status_code, 200)
+        demos = response.json()["demos"]
+        self.assertEqual(len(demos), 3)
+        for demo in demos:
+            self.assertTrue(demo["saved"])
+            self.assertTrue(demo["saved_at"])
+            self.assertTrue(demo["model"])
+            self.assertTrue(demo["question"])
+            self.assertTrue(demo["simple"]["ok"])
+            self.assertTrue(demo["code_aware"]["ok"])
+            self.assertTrue(demo["simple"]["result"]["answer"])
+            self.assertTrue(demo["code_aware"]["result"]["answer"])
+            self.assertGreater(len(demo["simple"]["result"]["chunks"]), 0)
+            self.assertGreater(len(demo["code_aware"]["result"]["chunks"]), 0)
+        self.assertTrue(
+            any(
+                chunk["symbol"]
+                for demo in demos
+                for chunk in demo["code_aware"]["result"]["chunks"]
+            )
+        )
 
 
 if __name__ == "__main__":
