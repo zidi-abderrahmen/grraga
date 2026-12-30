@@ -144,6 +144,7 @@ def build_messages(
                     "score": chunk["score"],
                     "text": body,
                     "truncated": False,
+                    "symbol": chunk.get("symbol", ""),
                 }
             )
             blocks.append(block)
@@ -179,6 +180,7 @@ def build_messages(
                         "score": chunk["score"],
                         "text": truncated_body,
                         "truncated": True,
+                        "symbol": chunk.get("symbol", ""),
                     }
                 )
                 blocks.append(f"{header}{truncated_body}\n\n")

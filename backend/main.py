@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterator
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -51,6 +51,7 @@ class SearchRequest(BaseModel):
     repo_url: str = Field(min_length=1, max_length=MAX_URL_LENGTH)
     question: str = Field(min_length=1, max_length=MAX_QUESTION_LENGTH)
     top_k: int = Field(default=TOP_K_DEFAULT, ge=1, le=TOP_K_MAX)
+    mode: Literal["simple", "code-aware"] = "simple"
 
 
 class SearchResult(BaseModel):
@@ -59,6 +60,7 @@ class SearchResult(BaseModel):
     end_line: int
     score: float
     text: str
+    symbol: str = ""
 
 
 class IndexingInfo(BaseModel):
@@ -87,6 +89,7 @@ class AnswerChunk(BaseModel):
     score: float
     text: str
     truncated: bool = False
+    symbol: str = ""
 
 
 class TokenUsage(BaseModel):
@@ -128,7 +131,12 @@ def repo_files(payload: RepoRequest) -> dict:
 @app.post("/api/repo/search", response_model=SearchResponse)
 def repo_search(payload: SearchRequest) -> dict:
     try:
-        return search_repo(payload.repo_url, payload.question, top_k=payload.top_k)
+        return search_repo(
+            payload.repo_url,
+            payload.question,
+            top_k=payload.top_k,
+            mode=payload.mode,
+        )
     except RepoError as exc:
         raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
 
@@ -136,7 +144,12 @@ def repo_search(payload: SearchRequest) -> dict:
 @app.post("/api/repo/answer", response_model=AnswerResponse)
 def repo_answer(payload: SearchRequest) -> dict:
     try:
-        return answer_repo(payload.repo_url, payload.question, top_k=payload.top_k)
+        return answer_repo(
+            payload.repo_url,
+            payload.question,
+            top_k=payload.top_k,
+            mode=payload.mode,
+        )
     except RepoError as exc:
         raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
 
@@ -153,6 +166,7 @@ def repo_answer_stream(payload: SearchRequest) -> StreamingResponse:
         payload.question,
         top_k=payload.top_k,
         answer_fn=answer_repo,
+        mode=payload.mode,
     )
     return StreamingResponse(
         _ndjson(events),

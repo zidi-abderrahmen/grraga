@@ -26,6 +26,7 @@ from .search import (
     get_index,
     response_metadata,
     search_index,
+    validate_chunk_mode,
     validate_question,
     validate_top_k,
 )
@@ -78,9 +79,11 @@ def answer_repo(
     chat_fn: Callable[[list[dict[str, str]]], Any] = call_groq,
     prebuilt_dir: Path | str | None = PREBUILT_INDEX_DIR,
     progress: Callable[[dict[str, Any]], None] | None = None,
+    mode: str = "simple",
 ) -> dict[str, Any]:
     cleaned = validate_question(question)
     validate_top_k(top_k)
+    validate_chunk_mode(mode)
     index, source, load_seconds = get_index(
         repo_url,
         fetch_json=fetch_json,
@@ -89,6 +92,7 @@ def answer_repo(
         index_dir=index_dir,
         prebuilt_dir=prebuilt_dir,
         progress=progress,
+        mode=mode,
     )
     candidates = search_index(index, cleaned, top_k=top_k, embed_query=embed_query)
     messages, used_chunks = build_messages(cleaned, candidates)
@@ -121,6 +125,7 @@ def stream_answer_events(
     question: str,
     top_k: int = TOP_K_DEFAULT,
     answer_fn: Callable[..., dict[str, Any]] | None = None,
+    mode: str = "simple",
 ) -> Iterator[dict[str, Any]]:
     """Run the answer flow in a worker and yield progress/result events."""
     run = answer_fn if answer_fn is not None else answer_repo
@@ -131,7 +136,9 @@ def stream_answer_events(
 
     def worker() -> None:
         try:
-            result = run(repo_url, question, top_k=top_k, progress=progress)
+            result = run(
+                repo_url, question, top_k=top_k, mode=mode, progress=progress
+            )
             events.put({"type": "result", "data": result})
         except RepoError as exc:
             events.put(
