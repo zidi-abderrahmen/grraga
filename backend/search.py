@@ -39,6 +39,7 @@ TOP_K_DEFAULT = 5
 TOP_K_MAX = 10
 REQUEST_TIMEOUT_SECONDS = 15
 MAX_CACHED_REPOS = 1
+EMBED_BATCH_SIZE = 16
 DEFAULT_INDEX_DIR = Path(__file__).resolve().parent.parent / ".cache" / "indexes"
 PREBUILT_INDEX_DIR = Path(__file__).resolve().parent / "prebuilt_indexes"
 
@@ -49,6 +50,26 @@ class SearchInputError(RepoError):
 
 class EmbeddingError(RepoError):
     status_code = 502
+
+
+class RepoTooManyChunks(RepoError):
+    status_code = 413
+
+
+def _emit_progress(
+    progress: Callable[[dict[str, Any]], None] | None,
+    stage: str,
+    message: str,
+    current: int | None = None,
+    total: int | None = None,
+) -> None:
+    if progress is None:
+        return
+    event: dict[str, Any] = {"stage": stage, "message": message}
+    if current is not None and total is not None:
+        event["current"] = current
+        event["total"] = total
+    progress(event)
 
 
 @dataclass
@@ -110,18 +131,27 @@ def fetch_text_files(
     files: list[dict[str, Any]],
     fetch_bytes: Callable[[str], bytes | None] = _request_bytes,
     warnings: list[str] | None = None,
+    progress: Callable[[dict[str, Any]], None] | None = None,
 ) -> list[tuple[str, str]]:
     """Download small text files from raw.githubusercontent.com, within limits."""
     texts: list[tuple[str, str]] = []
     total_bytes = 0
     quoted_branch = urllib.parse.quote(branch, safe="/")
     binary_paths: list[str] = []
+    total_files = len(files)
 
     def warn(message: str) -> None:
         if warnings is not None:
             warnings.append(message)
 
-    for entry in files:
+    for position, entry in enumerate(files, start=1):
+        _emit_progress(
+            progress,
+            "download",
+            f"Downloading files {position}/{total_files}...",
+            position,
+            total_files,
+        )
         if not isinstance(entry, dict):
             continue
         path = entry.get("path")
@@ -200,9 +230,14 @@ def build_index(
     chunk_lines: int = 40,
     max_chunks: int = MAX_CHUNKS,
     commit: str = "",
+    progress: Callable[[dict[str, Any]], None] | None = None,
+    embed_batch_size: int = EMBED_BATCH_SIZE,
 ) -> RepoIndex:
+    if embed_batch_size <= 0:
+        raise ValueError("embed_batch_size must be positive")
     warnings: list[str] = []
     download_start = time.perf_counter()
+    _emit_progress(progress, "listing", "Fetching repository file list...")
     listing = list_repo_files(repo_url, fetch_json=fetch_json)
     files = fetch_text_files(
         listing["owner"],
@@ -211,28 +246,30 @@ def build_index(
         listing["files"],
         fetch_bytes=fetch_bytes,
         warnings=warnings,
+        progress=progress,
     )
     download_seconds = time.perf_counter() - download_start
 
     chunk_start = time.perf_counter()
     chunks: list[Chunk] = []
-    for path, text in files:
+    total_files = len(files)
+    for position, (path, text) in enumerate(files, start=1):
+        _emit_progress(
+            progress,
+            "chunking",
+            f"Chunking files {position}/{total_files}...",
+            position,
+            total_files,
+        )
         file_chunks = chunk_text(
             path, text, chunk_lines=chunk_lines, max_chunks=None
         )
-        remaining = max_chunks - len(chunks)
-        if remaining <= 0:
-            warnings.append(
-                f"Skipped {path}: chunk limit ({max_chunks} chunks) reached."
+        if len(chunks) + len(file_chunks) > max_chunks:
+            raise RepoTooManyChunks(
+                f"Repository is too large to index: it has more than {max_chunks} "
+                f"chunks (limit {max_chunks}). Try a smaller repository."
             )
-            continue
-        if len(file_chunks) > remaining:
-            chunks.extend(file_chunks[:remaining])
-            warnings.append(
-                f"Partially indexed {path}: chunk limit ({max_chunks} chunks) reached."
-            )
-        else:
-            chunks.extend(file_chunks)
+        chunks.extend(file_chunks)
     chunking_seconds = time.perf_counter() - chunk_start
 
     if embed_passages is None:
@@ -241,8 +278,35 @@ def build_index(
         embed_passages = default_embed_passages
 
     embed_start = time.perf_counter()
+    vectors: list[list[float]] = []
+    total_chunks = len(chunks)
     try:
-        vectors = embed_passages([chunk.text for chunk in chunks]) if chunks else []
+        if total_chunks:
+            _emit_progress(
+                progress,
+                "embedding",
+                f"Embedding chunks 0/{total_chunks}...",
+                0,
+                total_chunks,
+            )
+            for start in range(0, total_chunks, embed_batch_size):
+                batch = chunks[start : start + embed_batch_size]
+                batch_vectors = embed_passages([chunk.text for chunk in batch])
+                if len(batch_vectors) != len(batch):
+                    raise EmbeddingError(
+                        "Embedding count did not match chunk count."
+                    )
+                vectors.extend(batch_vectors)
+                done = min(start + embed_batch_size, total_chunks)
+                _emit_progress(
+                    progress,
+                    "embedding",
+                    f"Embedding chunks {done}/{total_chunks}...",
+                    done,
+                    total_chunks,
+                )
+    except EmbeddingError:
+        raise
     except Exception as exc:  # fastembed/onnx runtime failures
         raise EmbeddingError("Could not create embeddings for this repository.") from exc
     embedding_seconds = time.perf_counter() - embed_start
@@ -449,6 +513,7 @@ def get_index(
     embed_passages: Callable[[list[str]], list[list[float]]] | None = None,
     index_dir: Path | str | None = DEFAULT_INDEX_DIR,
     prebuilt_dir: Path | str | None = PREBUILT_INDEX_DIR,
+    progress: Callable[[dict[str, Any]], None] | None = None,
 ) -> tuple[RepoIndex, str, float]:
     start = time.perf_counter()
     owner, repo = parse_repo_url(repo_url)
@@ -459,6 +524,7 @@ def get_index(
             cached = _cached_prebuilt_index(owner, repo)
             if cached is not None:
                 return cached, "memory", time.perf_counter() - start
+            _emit_progress(progress, "loading", "Loading pre-built demo index...")
             try:
                 loaded = _load_index(prebuilt_path)
             except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError):
@@ -468,6 +534,7 @@ def get_index(
                 _cache_index(key, loaded)
                 return loaded, "prebuilt", time.perf_counter() - start
 
+    _emit_progress(progress, "listing", "Checking latest commit...")
     commit = get_latest_commit_sha(owner, repo, fetch_json=fetch_json)
     key = f"{owner.lower()}/{repo.lower()}@{commit}"
     with _cache_lock:
@@ -479,6 +546,7 @@ def get_index(
     if directory is not None:
         path = _index_file(directory, owner, repo, commit)
         if path.is_file():
+            _emit_progress(progress, "loading", "Loading saved index from disk...")
             try:
                 loaded = _load_index(path, expected_commit=commit)
             except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError):
@@ -493,6 +561,7 @@ def get_index(
         fetch_bytes=fetch_bytes,
         embed_passages=embed_passages,
         commit=commit,
+        progress=progress,
     )
     if directory is not None:
         try:
@@ -535,6 +604,7 @@ def search_repo(
     embed_query: Callable[[str], list[float]] | None = None,
     index_dir: Path | str | None = DEFAULT_INDEX_DIR,
     prebuilt_dir: Path | str | None = PREBUILT_INDEX_DIR,
+    progress: Callable[[dict[str, Any]], None] | None = None,
 ) -> dict[str, Any]:
     cleaned = validate_question(question)
     validate_top_k(top_k)
@@ -545,6 +615,7 @@ def search_repo(
         embed_passages=embed_passages,
         index_dir=index_dir,
         prebuilt_dir=prebuilt_dir,
+        progress=progress,
     )
     results = search_index(index, cleaned, top_k=top_k, embed_query=embed_query)
     response = response_metadata(index, source, load_seconds)

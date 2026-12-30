@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+import json
+from collections.abc import Iterator
+from typing import Any
+
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from .answer import answer_repo
+from .answer import answer_repo, stream_answer_events
 from .repo import MAX_URL_LENGTH, RepoError, list_repo_files
 from .search import (
     MAX_QUESTION_LENGTH,
@@ -134,3 +139,26 @@ def repo_answer(payload: SearchRequest) -> dict:
         return answer_repo(payload.repo_url, payload.question, top_k=payload.top_k)
     except RepoError as exc:
         raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+
+
+def _ndjson(events: Iterator[dict[str, Any]]) -> Iterator[str]:
+    for event in events:
+        yield json.dumps(event) + "\n"
+
+
+@app.post("/api/repo/answer/stream")
+def repo_answer_stream(payload: SearchRequest) -> StreamingResponse:
+    events = stream_answer_events(
+        payload.repo_url,
+        payload.question,
+        top_k=payload.top_k,
+        answer_fn=answer_repo,
+    )
+    return StreamingResponse(
+        _ndjson(events),
+        media_type="application/x-ndjson",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+        },
+    )

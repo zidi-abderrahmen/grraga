@@ -2,6 +2,17 @@ import { useState } from "react";
 
 const API_BASE_URL = __API_BASE_URL__.replace(/\/+$/, "");
 
+const DEMOS = [
+  {
+    label: "Demo: tawsil-food",
+    repoUrl: "https://github.com/zidi-abderrahmen/tawsil-food",
+  },
+  {
+    label: "Demo: markupsafe",
+    repoUrl: "https://github.com/pallets/markupsafe",
+  },
+];
+
 function errorMessage(detail, status) {
   if (typeof detail === "string" && detail) return detail;
   if (Array.isArray(detail)) {
@@ -47,11 +58,13 @@ export default function App() {
   const [result, setResult] = useState(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [progress, setProgress] = useState(null);
 
   async function handleSubmit(event) {
     event.preventDefault();
     setError("");
     setResult(null);
+    setProgress(null);
 
     if (!repoUrl.trim()) {
       setError("Enter a public GitHub repo link.");
@@ -64,29 +77,62 @@ export default function App() {
 
     setLoading(true);
     try {
-      const response = await fetch(`${API_BASE_URL}/api/repo/answer`, {
+      const response = await fetch(`${API_BASE_URL}/api/repo/answer/stream`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ repo_url: repoUrl, question, top_k: 5 }),
       });
 
-      let data = null;
-      try {
-        data = await response.json();
-      } catch {
-        data = null;
-      }
-
       if (!response.ok) {
+        let data = null;
+        try {
+          data = await response.json();
+        } catch {
+          data = null;
+        }
         setError(errorMessage(data?.detail, response.status));
         return;
       }
 
-      setResult(data);
+      if (!response.body) {
+        throw new Error("Streaming response is not supported.");
+      }
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+
+      const handleLine = (line) => {
+        const trimmed = line.trim();
+        if (!trimmed) return;
+        const streamEvent = JSON.parse(trimmed);
+        if (streamEvent.type === "progress") {
+          setProgress(streamEvent);
+        } else if (streamEvent.type === "result") {
+          setResult(streamEvent.data);
+        } else if (streamEvent.type === "error") {
+          setError(errorMessage(streamEvent.detail, streamEvent.status));
+        }
+      };
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let newlineIndex = buffer.indexOf("\n");
+        while (newlineIndex !== -1) {
+          handleLine(buffer.slice(0, newlineIndex));
+          buffer = buffer.slice(newlineIndex + 1);
+          newlineIndex = buffer.indexOf("\n");
+        }
+      }
+      buffer += decoder.decode();
+      if (buffer.trim()) handleLine(buffer);
     } catch {
       setError("Could not reach the server. Please check your network connection and try again.");
     } finally {
       setLoading(false);
+      setProgress(null);
     }
   }
 
@@ -118,10 +164,34 @@ export default function App() {
           />
         </div>
 
+        <div>
+          {DEMOS.map((demo) => (
+            <button
+              type="button"
+              key={demo.repoUrl}
+              onClick={() => setRepoUrl(demo.repoUrl)}
+              disabled={loading}
+            >
+              {demo.label}
+            </button>
+          ))}
+        </div>
+
         <button type="submit" disabled={loading}>
           {loading ? "Indexing and answering..." : "Ask"}
         </button>
       </form>
+
+      {loading && progress && (
+        <div role="status" aria-live="polite">
+          <p>{progress.message}</p>
+          {typeof progress.current === "number" &&
+            typeof progress.total === "number" &&
+            progress.total > 0 && (
+              <progress value={progress.current} max={progress.total} />
+            )}
+        </div>
+      )}
 
       {error && <p role="alert">{error}</p>}
 
