@@ -9,6 +9,7 @@ import threading
 from pathlib import Path
 from typing import Any, Callable, Iterator
 
+from .limits import record_model_call
 from .repo import RepoError
 
 from .llm import (
@@ -145,6 +146,7 @@ def answer_repo(
     )
     candidates = search_index(index, cleaned, top_k=top_k, embed_query=embed_query)
     messages, used_chunks = build_messages(cleaned, candidates)
+    record_model_call()
     answer, finish_reason, truncated, usage, provider, model = _normalize_chat_result(
         chat_fn(messages)
     )

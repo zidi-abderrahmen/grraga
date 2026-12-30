@@ -255,6 +255,7 @@ class GroqCallTests(unittest.TestCase):
                 with self.assertRaises(LLMError) as context:
                     call_llm([{"role": "user", "content": "hi"}])
         message = str(context.exception)
+        self.assertIn("Both Groq and OpenRouter failed", message)
         self.assertIn("Groq", message)
         self.assertIn("OpenRouter", message)
 
