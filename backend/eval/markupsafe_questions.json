@@ -1,0 +1,78 @@
+{
+  "repo_url": "https://github.com/pallets/markupsafe",
+  "repo": "pallets/markupsafe",
+  "written_at": "2026-12-30",
+  "top_k": 5,
+  "questions": [
+    {
+      "id": "q01-format",
+      "question": "How does Markup escape values inserted into a formatted string?",
+      "expected_file": "src/markupsafe/__init__.py",
+      "expected_function": "Markup.format",
+      "match_name": "format"
+    },
+    {
+      "id": "q02-striptags",
+      "question": "How does Markup remove HTML tags and normalize whitespace?",
+      "expected_file": "src/markupsafe/__init__.py",
+      "expected_function": "Markup.striptags",
+      "match_name": "striptags"
+    },
+    {
+      "id": "q03-escape",
+      "question": "How does escape handle objects that implement __html__?",
+      "expected_file": "src/markupsafe/__init__.py",
+      "expected_function": "escape",
+      "match_name": "escape"
+    },
+    {
+      "id": "q04-escape-silent",
+      "question": "How can I safely escape an optional value that might be None?",
+      "expected_file": "src/markupsafe/__init__.py",
+      "expected_function": "escape_silent",
+      "match_name": "escape_silent"
+    },
+    {
+      "id": "q05-soft-str",
+      "question": "What does soft_str do with Markup instances and non-string objects?",
+      "expected_file": "src/markupsafe/__init__.py",
+      "expected_function": "soft_str",
+      "match_name": "soft_str"
+    },
+    {
+      "id": "q06-add",
+      "question": "How does adding a plain string to a Markup object escape the string?",
+      "expected_file": "src/markupsafe/__init__.py",
+      "expected_function": "Markup.__add__",
+      "match_name": "__add__"
+    },
+    {
+      "id": "q07-mod",
+      "question": "How does percent-style formatting on Markup escape interpolated values?",
+      "expected_file": "src/markupsafe/__init__.py",
+      "expected_function": "Markup.__mod__",
+      "match_name": "__mod__"
+    },
+    {
+      "id": "q08-html-format",
+      "question": "Why does a Markup object reject a format specifier during formatting?",
+      "expected_file": "src/markupsafe/__init__.py",
+      "expected_function": "Markup.__html_format__",
+      "match_name": "__html_format__"
+    },
+    {
+      "id": "q09-format-field",
+      "question": "How are objects with __html_format__ or __html__ handled during string formatting?",
+      "expected_file": "src/markupsafe/__init__.py",
+      "expected_function": "EscapeFormatter.format_field",
+      "match_name": "format_field"
+    },
+    {
+      "id": "q10-escape-inner",
+      "question": "How does _escape_inner escape HTML characters in the pure-Python fallback?",
+      "expected_file": "src/markupsafe/_native.py",
+      "expected_function": "_escape_inner",
+      "match_name": "_escape_inner"
+    }
+  ]
+}
