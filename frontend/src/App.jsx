@@ -30,7 +30,12 @@ function formatIndexing(indexing, commit) {
   if (indexing.source === "built") {
     return `Indexed in ${seconds(timings.total_seconds)}s (${phases}${shortCommit}).`;
   }
-  const source = indexing.source === "disk" ? "saved disk index" : "in-memory index";
+  const source =
+    indexing.source === "prebuilt"
+      ? "pre-built demo index"
+      : indexing.source === "disk"
+        ? "saved disk index"
+        : "in-memory index";
   return `Loaded ${source} in ${seconds(indexing.load_seconds)}s; original indexing took ${seconds(
     timings.total_seconds
   )}s (${phases}${shortCommit}).`;

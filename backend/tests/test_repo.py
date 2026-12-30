@@ -1,10 +1,11 @@
 import io
 import json
+import os
 import unittest
 import urllib.error
 from unittest import mock
 
-from backend import repo
+from backend import repo, search
 from backend.repo import (
     MAX_FILES,
     MAX_REPO_SIZE_KB,
@@ -14,6 +15,7 @@ from backend.repo import (
     RepoNotFound,
     RepoTooLarge,
     TooManyFiles,
+    _github_headers,
     list_repo_files,
     parse_repo_url,
 )
@@ -139,7 +141,7 @@ class ListRepoFilesTests(unittest.TestCase):
         with self.assertRaises(TooManyFiles):
             list_repo_files("https://github.com/acme/demo", fetch_json=fetcher)
 
-    def test_rejects_private_repo(self):
+    def test_rejects_private_repo_without_fetching_tree(self):
         fetcher = FakeFetcher(
             {
                 "https://api.github.com/repos/acme/demo": self._meta(private=True),
@@ -147,6 +149,20 @@ class ListRepoFilesTests(unittest.TestCase):
         )
         with self.assertRaises(RepoNotFound):
             list_repo_files("https://github.com/acme/demo", fetch_json=fetcher)
+        self.assertEqual(len(fetcher.urls), 1)
+
+    def test_rejects_private_visibility_even_with_token(self):
+        fetcher = FakeFetcher(
+            {
+                "https://api.github.com/repos/acme/demo": self._meta(
+                    private=False, visibility="private"
+                ),
+            }
+        )
+        with mock.patch.dict(os.environ, {"GITHUB_TOKEN": "secret-token"}):
+            with self.assertRaises(RepoNotFound):
+                list_repo_files("https://github.com/acme/demo", fetch_json=fetcher)
+        self.assertEqual(len(fetcher.urls), 1)
 
     def test_quotes_branch_name(self):
         fetcher = FakeFetcher(
@@ -162,6 +178,71 @@ class ListRepoFilesTests(unittest.TestCase):
         )
         result = list_repo_files("https://github.com/acme/demo", fetch_json=fetcher)
         self.assertEqual(result["file_count"], 0)
+
+
+class GitHubTokenHeaderTests(unittest.TestCase):
+    def test_token_sent_only_to_github_hosts(self):
+        with mock.patch.dict(os.environ, {"GITHUB_TOKEN": "secret-token"}):
+            for url in [
+                "https://api.github.com/repos/a/b",
+                "https://raw.githubusercontent.com/a/b/main/x.py",
+                "https://github.com/a/b",
+            ]:
+                with self.subTest(url=url):
+                    self.assertEqual(
+                        _github_headers(url).get("Authorization"),
+                        "Bearer secret-token",
+                    )
+            self.assertNotIn(
+                "Authorization", _github_headers("https://example.com/a/b")
+            )
+
+    def test_no_token_header_when_env_missing_or_blank(self):
+        for value in [None, "", "   "]:
+            env = {} if value is None else {"GITHUB_TOKEN": value}
+            with self.subTest(value=value), mock.patch.dict(os.environ, env, clear=True):
+                headers = _github_headers("https://api.github.com/repos/a/b")
+                self.assertNotIn("Authorization", headers)
+
+    def test_json_request_sends_token_header(self):
+        response = mock.Mock()
+        response.read.return_value = json.dumps({"ok": True}).encode()
+        response.__enter__ = mock.Mock(return_value=response)
+        response.__exit__ = mock.Mock(return_value=False)
+        with mock.patch.dict(os.environ, {"GITHUB_TOKEN": "secret-token"}):
+            with mock.patch("urllib.request.urlopen", return_value=response) as urlopen:
+                repo._request_json("https://api.github.com/repos/a/b")
+        request = urlopen.call_args.args[0]
+        self.assertEqual(request.get_header("Authorization"), "Bearer secret-token")
+
+    def test_file_download_sends_token_header(self):
+        response = mock.Mock()
+        response.read.return_value = b"hello"
+        response.__enter__ = mock.Mock(return_value=response)
+        response.__exit__ = mock.Mock(return_value=False)
+        with mock.patch.dict(os.environ, {"GITHUB_TOKEN": "secret-token"}):
+            with mock.patch("urllib.request.urlopen", return_value=response) as urlopen:
+                data = search._request_bytes(
+                    "https://raw.githubusercontent.com/a/b/main/x.py"
+                )
+        self.assertEqual(data, b"hello")
+        request = urlopen.call_args.args[0]
+        self.assertEqual(request.get_header("Authorization"), "Bearer secret-token")
+
+    def test_token_never_logged_or_returned_in_errors(self):
+        error = urllib.error.HTTPError(
+            "https://api.github.com/repos/a/b",
+            403,
+            "err",
+            {},
+            io.BytesIO(b""),
+        )
+        with mock.patch.dict(os.environ, {"GITHUB_TOKEN": "secret-token"}):
+            with mock.patch("urllib.request.urlopen", side_effect=error):
+                with self.assertNoLogs("backend", level="DEBUG"):
+                    with self.assertRaises(GitHubAPIError) as context:
+                        repo._request_json("https://api.github.com/repos/a/b")
+        self.assertNotIn("secret-token", str(context.exception))
 
 
 class RequestJsonTests(unittest.TestCase):

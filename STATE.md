@@ -15,4 +15,4 @@ Known problems:
 - Limits still exist for very large repos (200 KB/file, 3 MB total text, 3000 chunks); anything dropped is reported as a warning.
 - System Node/npm is not installed; frontend build was verified using temporary Node in `/tmp/opencode/node/bin`.
 - Production API URL is set via `frontend/.env` (gitignored, render URL) and localhost via `frontend/.env.local` (gitignored); `frontend/.env.example` has a placeholder. Cloudflare Pages config ready (`frontend/wrangler.toml`, `public/_redirects`, `public/_headers`); add `VITE_API_BASE_URL` in Pages env vars since `.env` is not committed. Backend CORS currently allows all origins.
-- No GitHub token support; unauthenticated GitHub API is limited to 60 requests/hour.
+- `GITHUB_TOKEN` is sent only to GitHub hosts and never logged/returned; keep it set on Render. Private repos are rejected. Demo repo `zidi-abderrahmen/tawsil-food` is pre-built in `backend/prebuilt_indexes/` (5.3 MB gzip) and loads with no GitHub calls; other repos still need GitHub API/raw access.
