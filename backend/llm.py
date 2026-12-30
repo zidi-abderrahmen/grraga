@@ -15,6 +15,8 @@ from .repo import RepoError
 
 GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions"
 GROQ_TIMEOUT_SECONDS = 30
+OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions"
+OPENROUTER_TIMEOUT_SECONDS = 30
 MAX_REQUEST_TOKENS = 4000
 MAX_ANSWER_TOKENS = 1000
 MAX_PROMPT_TOKENS = MAX_REQUEST_TOKENS - MAX_ANSWER_TOKENS
@@ -59,6 +61,8 @@ class GroqResult:
     finish_reason: str
     truncated: bool
     usage: dict[str, int]
+    provider: str = "groq"
+    model: str = ""
 
 
 def _load_dotenv() -> None:
@@ -95,9 +99,25 @@ def get_groq_settings() -> tuple[str, str]:
     return api_key, model
 
 
+def get_openrouter_settings() -> tuple[str, str]:
+    _load_dotenv()
+    api_key = os.environ.get("OPENROUTER_API_KEY", "").strip()
+    model = os.environ.get("OPENROUTER_MODEL", "").strip()
+    if not model:
+        raise LLMConfigError("OPENROUTER_MODEL is not set in .env.")
+    if not api_key:
+        raise LLMConfigError("OPENROUTER_API_KEY is not set in .env.")
+    return api_key, model
+
+
 def get_configured_model() -> str:
     _load_dotenv()
     return os.environ.get("GROQ_MODEL", "").strip()
+
+
+def _fake_groq_429_enabled() -> bool:
+    _load_dotenv()
+    return os.environ.get("GROQ_FAKE_429", "").strip() == "1"
 
 
 def estimate_tokens(text: str) -> int:
@@ -210,8 +230,15 @@ def _parse_usage(data: dict[str, Any]) -> dict[str, int]:
     return usage
 
 
-def call_groq(messages: list[dict[str, str]]) -> GroqResult:
-    api_key, model = get_groq_settings()
+def _call_chat_completion(
+    provider: str,
+    label: str,
+    api_url: str,
+    api_key: str,
+    model: str,
+    messages: list[dict[str, str]],
+    timeout: int,
+) -> GroqResult:
     payload = {
         "model": model,
         "messages": messages,
@@ -219,7 +246,7 @@ def call_groq(messages: list[dict[str, str]]) -> GroqResult:
         "max_tokens": MAX_ANSWER_TOKENS,
     }
     request = urllib.request.Request(
-        GROQ_API_URL,
+        api_url,
         data=json.dumps(payload).encode("utf-8"),
         headers={
             "Authorization": f"Bearer {api_key}",
@@ -229,12 +256,12 @@ def call_groq(messages: list[dict[str, str]]) -> GroqResult:
         method="POST",
     )
     try:
-        with urllib.request.urlopen(request, timeout=GROQ_TIMEOUT_SECONDS) as response:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
             raw_body = response.read()
     except urllib.error.HTTPError as exc:
         if exc.code == 429:
             raise RateLimitError(
-                "Groq rate limit reached (429). Please wait a moment and try again."
+                f"{label} rate limit reached (429). Please wait a moment and try again."
             ) from exc
         detail = ""
         try:
@@ -242,12 +269,12 @@ def call_groq(messages: list[dict[str, str]]) -> GroqResult:
             detail = str(parsed.get("error", {}).get("message", ""))
         except Exception:
             detail = ""
-        message = f"Groq request failed (HTTP {exc.code})."
+        message = f"{label} request failed (HTTP {exc.code})."
         if detail:
             message += f" {detail[:200]}"
         raise LLMError(message) from exc
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
-        raise LLMError("Could not reach Groq.") from exc
+        raise LLMError(f"Could not reach {label}.") from exc
 
     try:
         data = json.loads(raw_body.decode("utf-8"))
@@ -258,23 +285,84 @@ def call_groq(messages: list[dict[str, str]]) -> GroqResult:
             finish_reason = ""
         usage = _parse_usage(data)
     except (ValueError, UnicodeDecodeError, KeyError, IndexError, TypeError) as exc:
-        raise LLMError("Unexpected response from Groq.") from exc
+        raise LLMError(f"Unexpected response from {label}.") from exc
     if not isinstance(answer, str) or not answer.strip():
-        raise LLMError("Groq returned an empty answer.")
+        raise LLMError(f"{label} returned an empty answer.")
 
     truncated = finish_reason == "length"
     logger.info(
-        "Groq usage: prompt_tokens=%d completion_tokens=%d total_tokens=%d finish_reason=%s",
+        "%s usage: prompt_tokens=%d completion_tokens=%d total_tokens=%d finish_reason=%s",
+        label,
         usage["prompt_tokens"],
         usage["completion_tokens"],
         usage["total_tokens"],
         finish_reason or "unknown",
     )
     if truncated:
-        logger.warning("Groq answer was cut off (finish_reason=length).")
+        logger.warning("%s answer was cut off (finish_reason=length).", label)
     return GroqResult(
         answer=answer.strip(),
         finish_reason=finish_reason,
         truncated=truncated,
         usage=usage,
+        provider=provider,
+        model=model,
     )
+
+
+def call_groq(messages: list[dict[str, str]]) -> GroqResult:
+    if _fake_groq_429_enabled():
+        logger.info("Local Groq 429 test switch active (GROQ_FAKE_429=1).")
+        raise RateLimitError(
+            "Groq rate limit reached (429). Please wait a moment and try again."
+        )
+    api_key, model = get_groq_settings()
+    return _call_chat_completion(
+        "groq",
+        "Groq",
+        GROQ_API_URL,
+        api_key,
+        model,
+        messages,
+        GROQ_TIMEOUT_SECONDS,
+    )
+
+
+def call_openrouter(messages: list[dict[str, str]]) -> GroqResult:
+    api_key, model = get_openrouter_settings()
+    return _call_chat_completion(
+        "openrouter",
+        "OpenRouter",
+        OPENROUTER_API_URL,
+        api_key,
+        model,
+        messages,
+        OPENROUTER_TIMEOUT_SECONDS,
+    )
+
+
+def call_llm(messages: list[dict[str, str]]) -> GroqResult:
+    """Use Groq first; fall back to OpenRouter only when Groq fails."""
+    try:
+        return call_groq(messages)
+    except (LLMError, LLMConfigError) as groq_error:
+        logger.warning("Groq failed (%s); trying OpenRouter fallback.", groq_error)
+        try:
+            return call_openrouter(messages)
+        except LLMConfigError as openrouter_error:
+            logger.warning(
+                "OpenRouter fallback is not configured: %s", openrouter_error
+            )
+            raise groq_error from openrouter_error
+        except LLMError as openrouter_error:
+            if isinstance(groq_error, RateLimitError) and isinstance(
+                openrouter_error, RateLimitError
+            ):
+                raise RateLimitError(
+                    f"Groq failed: {groq_error} OpenRouter fallback failed: "
+                    f"{openrouter_error}"
+                ) from openrouter_error
+            raise LLMError(
+                f"Groq failed: {groq_error} OpenRouter fallback failed: "
+                f"{openrouter_error}"
+            ) from openrouter_error

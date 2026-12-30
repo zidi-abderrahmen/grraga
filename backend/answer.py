@@ -16,7 +16,7 @@ from .llm import (
     MAX_ANSWER_TOKENS,
     GroqResult,
     build_messages,
-    call_groq,
+    call_llm,
     estimate_request_tokens,
     get_configured_model,
 )
@@ -39,6 +39,40 @@ COMPARE_SIDES = (("simple", "simple"), ("code-aware", "code_aware"))
 SAVED_COMPARE_DIR = Path(__file__).resolve().parent / "prebuilt_compare"
 
 
+def _model_identity(result: Any) -> tuple[str, str]:
+    if not isinstance(result, dict):
+        return "", ""
+    provider = result.get("provider")
+    model = result.get("model")
+    return (
+        str(provider or "").strip(),
+        str(model or "").strip(),
+    )
+
+
+def _model_label(identity: tuple[str, str]) -> str:
+    provider, model = identity
+    return f"{model or 'unknown model'} ({provider or 'unknown provider'})"
+
+
+def _comparison_model_warning(comparison: dict[str, Any]) -> str:
+    simple_side = comparison.get("simple")
+    code_side = comparison.get("code_aware")
+    if not isinstance(simple_side, dict) or not isinstance(code_side, dict):
+        return ""
+    if not (simple_side.get("ok") and code_side.get("ok")):
+        return ""
+    simple_model = _model_identity(simple_side.get("result"))
+    code_model = _model_identity(code_side.get("result"))
+    if simple_model == code_model:
+        return ""
+    return (
+        "Warning: Simple and Code-aware answers came from different "
+        f"models (Simple: {_model_label(simple_model)}; Code-aware: "
+        f"{_model_label(code_model)}). This is not a fair comparison."
+    )
+
+
 def _normalize_usage(raw_usage: Any) -> dict[str, int]:
     usage = {key: 0 for key in _USAGE_KEYS}
     if isinstance(raw_usage, dict):
@@ -49,7 +83,9 @@ def _normalize_usage(raw_usage: Any) -> dict[str, int]:
     return usage
 
 
-def _normalize_chat_result(raw: Any) -> tuple[str, str, bool, dict[str, int]]:
+def _normalize_chat_result(
+    raw: Any,
+) -> tuple[str, str, bool, dict[str, int], str, str]:
     if isinstance(raw, GroqResult):
         finish_reason = raw.finish_reason or ""
         return (
@@ -57,18 +93,26 @@ def _normalize_chat_result(raw: Any) -> tuple[str, str, bool, dict[str, int]]:
             finish_reason,
             raw.truncated or finish_reason == "length",
             _normalize_usage(raw.usage),
+            raw.provider or "groq",
+            raw.model or "",
         )
     if isinstance(raw, dict):
         answer = raw.get("answer", raw.get("content", ""))
         finish_reason = str(raw.get("finish_reason") or "")
+        provider = raw.get("provider")
+        provider = provider.strip() if isinstance(provider, str) and provider.strip() else "groq"
+        model = raw.get("model")
+        model = model.strip() if isinstance(model, str) else ""
         return (
             answer if isinstance(answer, str) else "",
             finish_reason,
             bool(raw.get("truncated")) or finish_reason == "length",
             _normalize_usage(raw.get("usage")),
+            provider,
+            model,
         )
     if isinstance(raw, str):
-        return raw, "stop", False, _normalize_usage(None)
+        return raw, "stop", False, _normalize_usage(None), "groq", ""
     raise LLMError("Unexpected chat response.")
 
 
@@ -81,7 +125,7 @@ def answer_repo(
     embed_passages: Callable[[list[str]], list[list[float]]] | None = None,
     embed_query: Callable[[str], list[float]] | None = None,
     index_dir: Path | str | None = DEFAULT_INDEX_DIR,
-    chat_fn: Callable[[list[dict[str, str]]], Any] = call_groq,
+    chat_fn: Callable[[list[dict[str, str]]], Any] = call_llm,
     prebuilt_dir: Path | str | None = PREBUILT_INDEX_DIR,
     progress: Callable[[dict[str, Any]], None] | None = None,
     mode: str = "simple",
@@ -101,9 +145,11 @@ def answer_repo(
     )
     candidates = search_index(index, cleaned, top_k=top_k, embed_query=embed_query)
     messages, used_chunks = build_messages(cleaned, candidates)
-    answer, finish_reason, truncated, usage = _normalize_chat_result(chat_fn(messages))
+    answer, finish_reason, truncated, usage, provider, model = _normalize_chat_result(
+        chat_fn(messages)
+    )
     if not isinstance(answer, str) or not answer.strip():
-        raise LLMError("Groq returned an empty answer.")
+        raise LLMError("The model returned an empty answer.")
 
     response = response_metadata(index, source, load_seconds)
     if truncated:
@@ -120,7 +166,8 @@ def answer_repo(
             "request_tokens_estimate": estimate_request_tokens(
                 messages, max_answer_tokens=MAX_ANSWER_TOKENS
             ),
-            "model": get_configured_model(),
+            "model": model or get_configured_model(),
+            "provider": provider,
             "saved": False,
             "saved_at": "",
         }
@@ -145,6 +192,7 @@ def compare_repo(
         "saved": False,
         "saved_at": "",
         "model": model or get_configured_model(),
+        "warning": "",
         "simple": None,
         "code_aware": None,
     }
@@ -187,6 +235,7 @@ def compare_repo(
                 "result": None,
             }
         comparison[key] = side
+    comparison["warning"] = _comparison_model_warning(comparison)
     return comparison
 
 
@@ -225,6 +274,8 @@ def load_saved_comparisons(
                 continue
             if not entry.get("question") or not entry.get("simple") or not entry.get("code_aware"):
                 continue
+            if not entry.get("warning"):
+                entry["warning"] = _comparison_model_warning(entry)
             entries.append(entry)
     return entries
 
