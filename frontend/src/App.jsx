@@ -1,5 +1,7 @@
 import { useState } from "react";
 
+const API_BASE_URL = __API_BASE_URL__.replace(/\/+$/, "");
+
 function errorMessage(detail, status) {
   if (typeof detail === "string" && detail) return detail;
   if (Array.isArray(detail)) {
@@ -57,7 +59,7 @@ export default function App() {
 
     setLoading(true);
     try {
-      const response = await fetch("/api/repo/answer", {
+      const response = await fetch(`${API_BASE_URL}/api/repo/answer`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ repo_url: repoUrl, question, top_k: 5 }),
@@ -77,7 +79,7 @@ export default function App() {
 
       setResult(data);
     } catch {
-      setError("Could not reach the server. Make sure the backend is running.");
+      setError("Could not reach the server. Please check your network connection and try again.");
     } finally {
       setLoading(false);
     }
