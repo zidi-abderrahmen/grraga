@@ -353,16 +353,22 @@ def call_llm(messages: list[dict[str, str]]) -> GroqResult:
             logger.warning(
                 "OpenRouter fallback is not configured: %s", openrouter_error
             )
-            raise groq_error from openrouter_error
+            detail = (
+                f"Groq failed and OpenRouter fallback is not configured. "
+                f"Groq: {groq_error} OpenRouter: {openrouter_error}"
+            )
+            if isinstance(groq_error, RateLimitError):
+                raise RateLimitError(detail) from openrouter_error
+            if isinstance(groq_error, LLMConfigError):
+                raise LLMConfigError(detail) from openrouter_error
+            raise LLMError(detail) from openrouter_error
         except LLMError as openrouter_error:
+            detail = (
+                "Both Groq and OpenRouter failed. Please try again later. "
+                f"(Groq: {groq_error} OpenRouter: {openrouter_error})"
+            )
             if isinstance(groq_error, RateLimitError) and isinstance(
                 openrouter_error, RateLimitError
             ):
-                raise RateLimitError(
-                    f"Groq failed: {groq_error} OpenRouter fallback failed: "
-                    f"{openrouter_error}"
-                ) from openrouter_error
-            raise LLMError(
-                f"Groq failed: {groq_error} OpenRouter fallback failed: "
-                f"{openrouter_error}"
-            ) from openrouter_error
+                raise RateLimitError(detail) from openrouter_error
+            raise LLMError(detail) from openrouter_error

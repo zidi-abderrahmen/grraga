@@ -56,13 +56,20 @@ def parse_repo_url(repo_url: str) -> tuple[str, str]:
 
     parsed = urllib.parse.urlparse(url)
     if parsed.scheme != "https" or parsed.netloc.lower() != "github.com":
-        raise InvalidRepoUrl("Use a https://github.com/owner/repo link.")
+        raise InvalidRepoUrl(
+            "Bad link: use a full https://github.com/owner/repo link."
+        )
     if parsed.query or parsed.fragment:
-        raise InvalidRepoUrl("Remove query strings or fragments from the URL.")
+        raise InvalidRepoUrl(
+            "Bad link: remove query strings or fragments from the URL."
+        )
 
     parts = [part for part in parsed.path.split("/") if part]
     if len(parts) != 2:
-        raise InvalidRepoUrl("Use a https://github.com/owner/repo link.")
+        raise InvalidRepoUrl(
+            "Bad link: use the repository root link, "
+            "https://github.com/owner/repo (no extra path)."
+        )
 
     owner, repo = parts
     if repo.endswith(".git"):
@@ -76,7 +83,9 @@ def parse_repo_url(repo_url: str) -> tuple[str, str]:
         or not _NAME_RE.match(owner)
         or not _NAME_RE.match(repo)
     ):
-        raise InvalidRepoUrl("Invalid GitHub owner or repository name.")
+        raise InvalidRepoUrl(
+            "Bad link: invalid GitHub owner or repository name."
+        )
     return owner, repo
 
 
@@ -103,7 +112,8 @@ def _request_json(url: str) -> Any:
     except urllib.error.HTTPError as exc:
         if exc.code == 404:
             raise RepoNotFound(
-                "Repository not found. Make sure it is public and the URL is correct."
+                "Repository not found or private. Only public repositories "
+                "are supported; check the link and try again."
             ) from exc
         if exc.code in {403, 429}:
             raise GitHubAPIError(
@@ -144,12 +154,15 @@ def list_repo_files(
     if not isinstance(meta, dict):
         raise GitHubAPIError("Unexpected repository details from the GitHub API.")
     if meta.get("private") or meta.get("visibility") == "private":
-        raise RepoNotFound("Repository is private. Only public repos are supported.")
+        raise RepoNotFound(
+            "This repository is private. Only public repositories are supported."
+        )
 
     size_kb = meta.get("size", 0)
     if isinstance(size_kb, (int, float)) and size_kb > MAX_REPO_SIZE_KB:
         raise RepoTooLarge(
-            f"Repository is too large (limit {MAX_REPO_SIZE_KB // 1000} MB)."
+            f"Repository is too large (limit {MAX_REPO_SIZE_KB // 1000} MB). "
+            "Try a smaller repository."
         )
 
     branch = meta.get("default_branch")
@@ -163,7 +176,10 @@ def list_repo_files(
     if not isinstance(tree, dict):
         raise GitHubAPIError("Unexpected file list from the GitHub API.")
     if tree.get("truncated"):
-        raise TooManyFiles(f"Repository has more than {MAX_FILES} files.")
+        raise TooManyFiles(
+            f"Repository has more than {MAX_FILES} files (limit {MAX_FILES}). "
+            "Try a smaller repository."
+        )
 
     entries = tree.get("tree", [])
     if not isinstance(entries, list):
@@ -180,7 +196,10 @@ def list_repo_files(
         files.append({"path": path, "size": size if isinstance(size, int) else 0})
 
     if len(files) > MAX_FILES:
-        raise TooManyFiles(f"Repository has more than {MAX_FILES} files.")
+        raise TooManyFiles(
+            f"Repository has more than {MAX_FILES} files (limit {MAX_FILES}). "
+            "Try a smaller repository."
+        )
 
     files.sort(key=lambda item: item["path"])
     return {
