@@ -29,7 +29,7 @@ export default function App() {
   }
 
   return (
-    <main>
+    <main className="max-w-[1120px] mx-auto px-[1rem] pt-[1.5rem] pb-[3rem] resp-main">
       <RepositoryHero />
 
       <SavedDemosSection
@@ -50,7 +50,7 @@ export default function App() {
       <ComparisonProgress progress={progress} />
 
       {error && (
-        <p className="error-banner" role="alert">
+        <p className="rounded-[8px] px-[0.85rem] py-[0.7rem] mb-[0.75rem] font-semibold bg-[#ffebe9] border border-[#ff8182] text-[#82071e]" role="alert">
           {error}
         </p>
       )}
