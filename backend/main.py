@@ -6,7 +6,7 @@ import json
 from collections.abc import Iterator
 from typing import Any, Literal
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
@@ -17,6 +17,14 @@ from .answer import (
     load_saved_comparisons,
     stream_answer_events,
     stream_compare_events,
+)
+from .limits import (
+    COMPARE_MODEL_CALLS,
+    DAILY_MODEL_CALL_LIMIT,
+    Reservation,
+    get_visitor_ip,
+    limiter,
+    reservation_scope,
 )
 from .repo import MAX_URL_LENGTH, RepoError, list_repo_files
 from .search import (
@@ -163,6 +171,48 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
+def _reserve_model_calls(
+    request: Request, cost: int, compare: bool = False
+) -> Reservation:
+    visitor_ip = get_visitor_ip(request)
+    reservation, remaining = limiter.try_reserve(visitor_ip, cost)
+    if reservation is not None:
+        return reservation
+    if compare:
+        detail = (
+            f"Daily limit reached: compare mode uses {COMPARE_MODEL_CALLS} live "
+            f"model calls, and you have {remaining} of "
+            f"{DAILY_MODEL_CALL_LIMIT} left today. Saved demos are free; try a "
+            "single answer or come back after midnight UTC."
+        )
+    else:
+        detail = (
+            f"Daily limit reached: you have used all {DAILY_MODEL_CALL_LIMIT} "
+            "live model calls today. Saved demos are free; try again after "
+            "midnight UTC."
+        )
+    raise HTTPException(status_code=429, detail=detail)
+
+
+def _finalize_answer_reservation(
+    reservation: Reservation, result: Any = None
+) -> None:
+    if result is not None and reservation.model_calls == 0:
+        # Injected answer functions (tests/local) may not record model calls.
+        reservation.model_calls = reservation.cost
+    reservation.finalize()
+
+
+def _finalize_compare_reservation(
+    reservation: Reservation, comparison: Any = None
+) -> None:
+    if isinstance(comparison, dict) and reservation.model_calls == 0:
+        sides = (comparison.get("simple"), comparison.get("code_aware"))
+        if any(isinstance(side, dict) and side.get("ok") for side in sides):
+            reservation.model_calls = reservation.cost
+    reservation.finalize()
+
+
 @app.post("/api/repo/files", response_model=FileListResponse)
 def repo_files(payload: RepoRequest) -> dict:
     try:
@@ -185,16 +235,24 @@ def repo_search(payload: SearchRequest) -> dict:
 
 
 @app.post("/api/repo/answer", response_model=AnswerResponse)
-def repo_answer(payload: SearchRequest) -> dict:
+def repo_answer(payload: SearchRequest, request: Request) -> dict:
+    reservation = _reserve_model_calls(request, 1)
     try:
-        return answer_repo(
-            payload.repo_url,
-            payload.question,
-            top_k=payload.top_k,
-            mode=payload.mode,
-        )
+        with reservation_scope(reservation):
+            result = answer_repo(
+                payload.repo_url,
+                payload.question,
+                top_k=payload.top_k,
+                mode=payload.mode,
+            )
     except RepoError as exc:
+        _finalize_answer_reservation(reservation)
         raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+    except Exception:
+        _finalize_answer_reservation(reservation)
+        raise
+    _finalize_answer_reservation(reservation, result)
+    return result
 
 
 def _ndjson(events: Iterator[dict[str, Any]]) -> Iterator[str]:
@@ -203,12 +261,36 @@ def _ndjson(events: Iterator[dict[str, Any]]) -> Iterator[str]:
 
 
 @app.post("/api/repo/answer/stream")
-def repo_answer_stream(payload: SearchRequest) -> StreamingResponse:
+def repo_answer_stream(payload: SearchRequest, request: Request) -> StreamingResponse:
+    reservation = _reserve_model_calls(request, 1)
+
+    def limited_answer(
+        repo_url: str,
+        question: str,
+        top_k: int = TOP_K_DEFAULT,
+        mode: str = "simple",
+        progress: Any = None,
+    ) -> dict:
+        try:
+            with reservation_scope(reservation):
+                result = answer_repo(
+                    repo_url,
+                    question,
+                    top_k=top_k,
+                    mode=mode,
+                    progress=progress,
+                )
+        except Exception:
+            _finalize_answer_reservation(reservation)
+            raise
+        _finalize_answer_reservation(reservation, result)
+        return result
+
     events = stream_answer_events(
         payload.repo_url,
         payload.question,
         top_k=payload.top_k,
-        answer_fn=answer_repo,
+        answer_fn=limited_answer,
         mode=payload.mode,
     )
     return StreamingResponse(
@@ -222,24 +304,58 @@ def repo_answer_stream(payload: SearchRequest) -> StreamingResponse:
 
 
 @app.post("/api/repo/compare", response_model=CompareResponse)
-def repo_compare(payload: CompareRequest) -> dict:
+def repo_compare(payload: CompareRequest, request: Request) -> dict:
+    reservation = _reserve_model_calls(
+        request, COMPARE_MODEL_CALLS, compare=True
+    )
     try:
-        return compare_repo(
-            payload.repo_url,
-            payload.question,
-            top_k=payload.top_k,
-        )
+        with reservation_scope(reservation):
+            result = compare_repo(
+                payload.repo_url,
+                payload.question,
+                top_k=payload.top_k,
+            )
     except RepoError as exc:
+        _finalize_compare_reservation(reservation)
         raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+    except Exception:
+        _finalize_compare_reservation(reservation)
+        raise
+    _finalize_compare_reservation(reservation, result)
+    return result
 
 
 @app.post("/api/repo/compare/stream")
-def repo_compare_stream(payload: CompareRequest) -> StreamingResponse:
+def repo_compare_stream(payload: CompareRequest, request: Request) -> StreamingResponse:
+    reservation = _reserve_model_calls(
+        request, COMPARE_MODEL_CALLS, compare=True
+    )
+
+    def limited_compare(
+        repo_url: str,
+        question: str,
+        top_k: int = TOP_K_DEFAULT,
+        progress: Any = None,
+    ) -> dict:
+        try:
+            with reservation_scope(reservation):
+                result = compare_repo(
+                    repo_url,
+                    question,
+                    top_k=top_k,
+                    progress=progress,
+                )
+        except Exception:
+            _finalize_compare_reservation(reservation)
+            raise
+        _finalize_compare_reservation(reservation, result)
+        return result
+
     events = stream_compare_events(
         payload.repo_url,
         payload.question,
         top_k=payload.top_k,
-        compare_fn=compare_repo,
+        compare_fn=limited_compare,
     )
     return StreamingResponse(
         _ndjson(events),
