@@ -15,6 +15,7 @@ from .llm import (
 )
 from .search import (
     DEFAULT_INDEX_DIR,
+    PREBUILT_INDEX_DIR,
     TOP_K_DEFAULT,
     _request_bytes,
     _request_json,
@@ -71,6 +72,7 @@ def answer_repo(
     embed_query: Callable[[str], list[float]] | None = None,
     index_dir: Path | str | None = DEFAULT_INDEX_DIR,
     chat_fn: Callable[[list[dict[str, str]]], Any] = call_groq,
+    prebuilt_dir: Path | str | None = PREBUILT_INDEX_DIR,
 ) -> dict[str, Any]:
     cleaned = validate_question(question)
     validate_top_k(top_k)
@@ -80,6 +82,7 @@ def answer_repo(
         fetch_bytes=fetch_bytes,
         embed_passages=embed_passages,
         index_dir=index_dir,
+        prebuilt_dir=prebuilt_dir,
     )
     candidates = search_index(index, cleaned, top_k=top_k, embed_query=embed_query)
     messages, used_chunks = build_messages(cleaned, candidates)

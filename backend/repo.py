@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import urllib.error
 import urllib.parse
@@ -14,6 +15,7 @@ MAX_URL_LENGTH = 300
 MAX_REPO_SIZE_KB = 20_000  # 20 MB
 MAX_FILES = 500
 REQUEST_TIMEOUT_SECONDS = 15
+_GITHUB_HOSTS = {"github.com", "api.github.com", "raw.githubusercontent.com"}
 
 _NAME_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
 
@@ -78,13 +80,22 @@ def parse_repo_url(repo_url: str) -> tuple[str, str]:
     return owner, repo
 
 
+def _github_headers(url: str, accept: str | None = None) -> dict[str, str]:
+    """Build headers for GitHub, adding GITHUB_TOKEN only for GitHub hosts."""
+    headers = {"User-Agent": "github-repo-rag-assistant"}
+    if accept:
+        headers["Accept"] = accept
+    token = os.environ.get("GITHUB_TOKEN", "").strip()
+    host = (urllib.parse.urlparse(url).hostname or "").lower()
+    if token and host in _GITHUB_HOSTS:
+        headers["Authorization"] = f"Bearer {token}"
+    return headers
+
+
 def _request_json(url: str) -> Any:
     request = urllib.request.Request(
         url,
-        headers={
-            "Accept": "application/vnd.github+json",
-            "User-Agent": "github-repo-rag-assistant",
-        },
+        headers=_github_headers(url, accept="application/vnd.github+json"),
     )
     try:
         with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:
@@ -132,7 +143,7 @@ def list_repo_files(
     meta = fetch_json(f"{GITHUB_API}/repos/{owner}/{repo}")
     if not isinstance(meta, dict):
         raise GitHubAPIError("Unexpected repository details from the GitHub API.")
-    if meta.get("private"):
+    if meta.get("private") or meta.get("visibility") == "private":
         raise RepoNotFound("Repository is private. Only public repos are supported.")
 
     size_kb = meta.get("size", 0)

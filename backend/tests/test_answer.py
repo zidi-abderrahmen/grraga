@@ -220,6 +220,55 @@ class AnswerRepoTests(unittest.TestCase):
         self.assertIn("hello = 1", captured["messages"][1]["content"])
         self.assertFalse(any("cut off" in w for w in result["warnings"]))
 
+    def test_answer_repo_uses_prebuilt_demo_without_github(self):
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as tmp:
+            payload = {
+                "owner": "acme",
+                "repo": "demo",
+                "default_branch": "main",
+                "file_count": 1,
+                "commit": "prebuilt123",
+                "warnings": [],
+                "timings": {},
+                "chunks": [
+                    {
+                        "path": "a.py",
+                        "start_line": 1,
+                        "end_line": 1,
+                        "text": "hello = 1",
+                    }
+                ],
+                "vectors": [[1.0, 0.0]],
+            }
+            (Path(tmp) / "acme__demo__prebuilt123.json").write_text(
+                json.dumps(payload), encoding="utf-8"
+            )
+
+            def fail(*args, **kwargs):
+                raise AssertionError("prebuilt demo must not call GitHub")
+
+            result = answer_repo(
+                "https://github.com/acme/demo",
+                "where is hello?",
+                fetch_json=fail,
+                fetch_bytes=fail,
+                embed_passages=fail,
+                embed_query=lambda q: [1.0, 0.0],
+                index_dir=None,
+                prebuilt_dir=tmp,
+                chat_fn=lambda messages: GroqResult(
+                    answer="In [1].",
+                    finish_reason="stop",
+                    truncated=False,
+                    usage={"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
+                ),
+            )
+        self.assertEqual(result["indexing"]["source"], "prebuilt")
+        self.assertEqual(result["chunks"][0]["path"], "a.py")
+
     def test_answer_repo_warns_when_answer_is_cut_off(self):
         result, _ = self._run_answer(
             GroqResult(

@@ -1,3 +1,5 @@
+import gzip
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -18,6 +20,7 @@ from backend.search import (
     clear_index_cache,
     cosine_similarity,
     fetch_text_files,
+    get_index,
     search_index,
     search_repo,
 )
@@ -323,6 +326,85 @@ class SearchTests(unittest.TestCase):
             self.assertEqual(second["results"][0]["path"], "a.py")
             self.assertGreaterEqual(second["indexing"]["load_seconds"], 0.0)
             self.assertIn("download_seconds", second["indexing"]["timings"])
+
+    def test_prebuilt_repo_loads_without_github_or_embeddings(self):
+        clear_index_cache()
+        with tempfile.TemporaryDirectory() as tmp:
+            payload = {
+                "owner": "acme",
+                "repo": "demo",
+                "default_branch": "main",
+                "file_count": 1,
+                "commit": "prebuilt123",
+                "warnings": [],
+                "timings": {
+                    "download_seconds": 1.0,
+                    "chunking_seconds": 0.1,
+                    "embedding_seconds": 2.0,
+                    "total_seconds": 3.1,
+                },
+                "chunks": [
+                    {
+                        "path": "a.py",
+                        "start_line": 1,
+                        "end_line": 2,
+                        "text": "hello = 1",
+                    }
+                ],
+                "vectors": [[1.0, 0.0]],
+            }
+            path = Path(tmp) / "acme__demo__prebuilt123.json.gz"
+            with gzip.open(path, "wt", encoding="utf-8") as handle:
+                json.dump(payload, handle)
+
+            def fail(*args, **kwargs):
+                raise AssertionError("prebuilt repo must not call GitHub or embed")
+
+            result = search_repo(
+                "https://github.com/acme/demo",
+                "where is hello?",
+                fetch_json=fail,
+                fetch_bytes=fail,
+                embed_passages=fail,
+                embed_query=lambda q: [1.0, 0.0],
+                index_dir=None,
+                prebuilt_dir=tmp,
+            )
+            self.assertEqual(result["indexing"]["source"], "prebuilt")
+            self.assertEqual(result["commit"], "prebuilt123")
+            self.assertEqual(result["results"][0]["path"], "a.py")
+            self.assertEqual(result["results"][0]["start_line"], 1)
+
+            second = search_repo(
+                "https://github.com/acme/demo",
+                "where is hello?",
+                fetch_json=fail,
+                fetch_bytes=fail,
+                embed_passages=fail,
+                embed_query=lambda q: [1.0, 0.0],
+                index_dir=None,
+                prebuilt_dir=tmp,
+            )
+            self.assertEqual(second["indexing"]["source"], "memory")
+
+    def test_bundled_demo_repo_loads_without_calling_github(self):
+        clear_index_cache()
+
+        def fail(*args, **kwargs):
+            raise AssertionError("bundled demo must not call GitHub or embed")
+
+        index, source, _ = get_index(
+            "https://github.com/zidi-abderrahmen/tawsil-food",
+            fetch_json=fail,
+            fetch_bytes=fail,
+            embed_passages=fail,
+            index_dir=None,
+        )
+        self.assertEqual(source, "prebuilt")
+        self.assertEqual(index.owner, "zidi-abderrahmen")
+        self.assertEqual(index.repo, "tawsil-food")
+        self.assertGreater(len(index.chunks), 0)
+        self.assertEqual(len(index.chunks), len(index.vectors))
 
     def test_build_index_includes_and_chunks_sql_files(self):
         meta_url = "https://api.github.com/repos/acme/demo"
