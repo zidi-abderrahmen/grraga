@@ -37,8 +37,8 @@ export default defineConfig(({ command }) => {
   const envFile = command === "serve" ? ".env.local" : ".env";
   const fileEnv = readEnvFile(envFile);
   const apiBaseUrl = (
-    fileEnv.VITE_API_BASE_URL ||
     process.env.VITE_API_BASE_URL ||
+    fileEnv.VITE_API_BASE_URL ||
     ""
   ).replace(/\/+$/, "");
 
