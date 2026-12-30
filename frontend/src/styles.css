@@ -1,7 +1,12 @@
 :root {
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
   color: #1f2328;
-  background: #ffffff;
+  background: #f6f8fa;
+  line-height: 1.5;
+}
+
+* {
+  box-sizing: border-box;
 }
 
 body {
@@ -9,32 +14,194 @@ body {
 }
 
 main {
-  max-width: 1200px;
+  max-width: 1120px;
   margin: 0 auto;
-  padding: 1rem;
+  padding: 1.5rem 1rem 3rem;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  line-height: 1.25;
+}
+
+h1 {
+  margin: 0.25rem 0 0.75rem;
+  font-size: clamp(1.6rem, 4vw, 2.35rem);
+  letter-spacing: -0.02em;
+}
+
+h2 {
+  margin: 0 0 0.4rem;
+  font-size: clamp(1.15rem, 2.4vw, 1.4rem);
+}
+
+h3 {
+  margin: 1rem 0 0.4rem;
+  font-size: 1rem;
+}
+
+h4 {
+  margin: 0.75rem 0 0.35rem;
+  overflow-wrap: anywhere;
+  font-size: 0.9rem;
+}
+
+p {
+  margin: 0.4rem 0;
+}
+
+code {
+  background: #eff1f3;
+  border-radius: 4px;
+  padding: 0.1rem 0.3rem;
+  font-size: 0.9em;
+}
+
+.hero {
+  margin-bottom: 1.25rem;
+}
+
+.eyebrow {
+  margin: 0;
+  color: #0969da;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.lede {
+  max-width: 72ch;
+  color: #57606a;
+  font-size: 1.02rem;
+}
+
+.panel {
+  background: #ffffff;
+  border: 1px solid #d0d7de;
+  border-radius: 12px;
+  padding: 1.15rem;
+  margin-bottom: 1rem;
+  box-shadow: 0 1px 2px rgba(31, 35, 40, 0.04);
+}
+
+.demo-panel {
+  border-color: #54aeff;
+  background: linear-gradient(180deg, #f6fbff 0%, #ffffff 100%);
+}
+
+.live-panel {
+  border-color: #afb8c1;
+}
+
+.section-heading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.85rem;
+}
+
+.section-heading h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.pill {
+  display: inline-block;
+  border-radius: 999px;
+  padding: 0.15rem 0.55rem;
+  background: #ddf4ff;
+  color: #0550ae;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.hint {
+  color: #57606a;
+  font-size: 0.9rem;
+  margin-top: 0;
 }
 
 form > div {
-  margin-bottom: 0.75rem;
+  margin-bottom: 0.9rem;
 }
 
 label {
   display: block;
   font-weight: 600;
-  margin-bottom: 0.25rem;
+  margin-bottom: 0.3rem;
 }
 
 input {
   width: 100%;
-  max-width: 640px;
-  padding: 0.5rem;
-  box-sizing: border-box;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid #afb8c1;
+  border-radius: 8px;
+  font: inherit;
+  background: #ffffff;
+}
+
+input:focus {
+  outline: 2px solid #0969da;
+  outline-offset: 1px;
+  border-color: #0969da;
 }
 
 button {
   cursor: pointer;
-  padding: 0.45rem 0.75rem;
-  margin: 0.2rem 0.35rem 0.2rem 0;
+  min-height: 2.5rem;
+  padding: 0.5rem 0.85rem;
+  border: 1px solid #afb8c1;
+  border-radius: 8px;
+  background: #f6f8fa;
+  color: #1f2328;
+  font: inherit;
+  font-weight: 600;
+}
+
+button:hover:not(:disabled) {
+  background: #eaeef2;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+button.primary {
+  background: #0969da;
+  border-color: #0969da;
+  color: #ffffff;
+  padding-inline: 1.1rem;
+}
+
+button.primary:hover:not(:disabled) {
+  background: #0550ae;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.9rem;
+}
+
+.demo-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.picker-label {
+  color: #57606a;
+  font-size: 0.9rem;
+  font-weight: 600;
 }
 
 .demo-buttons,
@@ -44,46 +211,83 @@ button {
   gap: 0.5rem;
 }
 
-.saved-demos {
-  margin-top: 1.5rem;
-}
-
-.hint {
-  color: #57606a;
-  margin-top: 0;
+.saved-buttons {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
 }
 
 .saved-buttons button {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
+  gap: 0.25rem;
+  width: 100%;
   text-align: left;
-  max-width: 100%;
+  background: #ffffff;
+  border-color: #54aeff;
+  padding: 0.75rem;
+}
+
+.saved-buttons button:hover:not(:disabled) {
+  background: #f0f8ff;
 }
 
 .saved-buttons small {
   color: #57606a;
-  margin-top: 0.2rem;
+  font-weight: 400;
+}
+
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.form-actions .hint {
+  margin: 0;
+  flex: 1 1 260px;
+}
+
+.saved-badge,
+.compare-warning,
+.error-banner {
+  border-radius: 8px;
+  padding: 0.7rem 0.85rem;
+  margin: 0 0 0.75rem;
+  font-weight: 600;
 }
 
 .saved-badge {
   background: #ddf4ff;
   border: 1px solid #54aeff;
-  border-radius: 6px;
-  padding: 0.6rem 0.75rem;
-  font-weight: 600;
 }
 
 .compare-warning {
   background: #fff8c5;
   border: 1px solid #d4a72c;
-  border-radius: 6px;
-  padding: 0.6rem 0.75rem;
+}
+
+.error-banner {
+  background: #ffebe9;
+  border: 1px solid #ff8182;
+  color: #82071e;
+}
+
+.loading-panel {
+  border-color: #54aeff;
+}
+
+.loading-panel p {
   font-weight: 600;
 }
 
+.loading-panel progress {
+  width: 100%;
+}
+
 .compare-question {
-  margin: 0.75rem 0;
+  margin: 0.6rem 0;
 }
 
 .compare-grid {
@@ -91,13 +295,15 @@ button {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1rem;
   align-items: start;
+  margin-top: 0.9rem;
 }
 
 .compare-column {
   min-width: 0;
   border: 1px solid #d0d7de;
-  border-radius: 8px;
-  padding: 0.75rem;
+  border-radius: 10px;
+  padding: 0.9rem;
+  background: #ffffff;
 }
 
 .compare-column h2 {
@@ -107,28 +313,85 @@ button {
 .side-meta,
 .tokens {
   color: #57606a;
+  font-size: 0.88rem;
+  overflow-wrap: anywhere;
 }
 
 .side-error {
-  color: #b42318;
+  background: #ffebe9;
+  border: 1px solid #ff8182;
+  border-radius: 8px;
+  color: #82071e;
   font-weight: 600;
+  padding: 0.7rem;
 }
 
 pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   background: #f6f8fa;
-  padding: 0.6rem;
-  border-radius: 6px;
+  border: 1px solid #eaeef2;
+  padding: 0.65rem;
+  border-radius: 8px;
   overflow-x: auto;
+  font-size: 0.88rem;
 }
 
 ol {
   padding-left: 1.25rem;
 }
 
+.how-it-works ul {
+  margin: 0.5rem 0 0;
+  padding-left: 1.25rem;
+}
+
+.how-it-works li {
+  margin-bottom: 0.55rem;
+}
+
 @media (max-width: 720px) {
+  main {
+    padding: 1rem 0.75rem 2rem;
+  }
+
+  .panel {
+    padding: 0.9rem;
+    border-radius: 10px;
+  }
+
+  .form-grid {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+
+  .saved-buttons {
+    grid-template-columns: 1fr;
+  }
+
   .compare-grid {
     grid-template-columns: 1fr;
+  }
+
+  .form-actions {
+    align-items: stretch;
+  }
+
+  .form-actions .primary {
+    width: 100%;
+  }
+
+  .demo-buttons button,
+  .saved-buttons button {
+    flex: 1 1 100%;
+  }
+
+  .compare-column {
+    padding: 0.75rem;
+  }
+
+  pre {
+    padding: 0.55rem;
+    font-size: 0.82rem;
   }
 }
