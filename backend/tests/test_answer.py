@@ -6,7 +6,11 @@ import unittest
 import urllib.error
 from unittest import mock
 
+from fastapi.testclient import TestClient
+
+from backend import main as main_module
 from backend.answer import answer_repo
+from backend.search import RepoTooManyChunks
 from backend.llm import (
     MAX_ANSWER_TOKENS,
     MAX_PROMPT_TOKENS,
@@ -284,6 +288,89 @@ class AnswerRepoTests(unittest.TestCase):
             {"prompt_tokens": 100, "completion_tokens": 1000, "total_tokens": 1100},
         )
         self.assertTrue(any("cut off" in warning for warning in result["warnings"]))
+
+
+class AnswerStreamTests(unittest.TestCase):
+    def test_stream_endpoint_emits_progress_and_result(self):
+        def fake_answer(repo_url, question, top_k=5, progress=None):
+            progress(
+                {
+                    "stage": "download",
+                    "message": "Downloading files 1/2...",
+                    "current": 1,
+                    "total": 2,
+                }
+            )
+            progress(
+                {
+                    "stage": "embedding",
+                    "message": "Embedding chunks 2/2...",
+                    "current": 2,
+                    "total": 2,
+                }
+            )
+            return {"owner": "acme", "repo": "demo", "answer": "ok"}
+
+        client = TestClient(main_module.app)
+        with mock.patch("backend.main.answer_repo", side_effect=fake_answer):
+            response = client.post(
+                "/api/repo/answer/stream",
+                json={
+                    "repo_url": "https://github.com/acme/demo",
+                    "question": "where?",
+                    "top_k": 5,
+                },
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("application/x-ndjson", response.headers["content-type"])
+        events = [
+            json.loads(line)
+            for line in response.text.splitlines()
+            if line.strip()
+        ]
+        self.assertEqual(
+            [(event["type"], event.get("stage")) for event in events[:2]],
+            [("progress", "download"), ("progress", "embedding")],
+        )
+        self.assertEqual(events[1]["current"], 2)
+        self.assertEqual(events[1]["total"], 2)
+        self.assertEqual(events[-1]["type"], "result")
+        self.assertEqual(events[-1]["data"]["answer"], "ok")
+
+    def test_stream_endpoint_emits_clear_limit_error(self):
+        def fake_answer(repo_url, question, top_k=5, progress=None):
+            progress(
+                {
+                    "stage": "chunking",
+                    "message": "Chunking files 1/1...",
+                    "current": 1,
+                    "total": 1,
+                }
+            )
+            raise RepoTooManyChunks(
+                "Repository is too large to index: it has more than 150 "
+                "chunks (limit 150). Try a smaller repository."
+            )
+
+        client = TestClient(main_module.app)
+        with mock.patch("backend.main.answer_repo", side_effect=fake_answer):
+            response = client.post(
+                "/api/repo/answer/stream",
+                json={
+                    "repo_url": "https://github.com/acme/demo",
+                    "question": "where?",
+                    "top_k": 5,
+                },
+            )
+        events = [
+            json.loads(line)
+            for line in response.text.splitlines()
+            if line.strip()
+        ]
+        self.assertEqual(events[0]["type"], "progress")
+        self.assertEqual(events[-1]["type"], "error")
+        self.assertEqual(events[-1]["status"], 413)
+        self.assertIn("150", events[-1]["detail"])
 
 
 if __name__ == "__main__":

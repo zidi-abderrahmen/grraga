@@ -15,6 +15,7 @@ from backend.chunking import (
 from backend.search import (
     MAX_QUESTION_LENGTH,
     RepoIndex,
+    RepoTooManyChunks,
     SearchInputError,
     build_index,
     clear_index_cache,
@@ -431,11 +432,60 @@ class SearchTests(unittest.TestCase):
             [("db/schema.sql", 1, 40), ("db/schema.sql", 41, 45)],
         )
 
-    def test_build_index_respects_chunk_limit(self):
+    def test_build_index_rejects_chunks_over_limit_before_embedding(self):
         meta_url = "https://api.github.com/repos/acme/demo"
         tree_url = "https://api.github.com/repos/acme/demo/git/trees/main?recursive=1"
         raw_url = "https://raw.githubusercontent.com/acme/demo/main/a.py"
-        text = "\n".join(f"line {n}" for n in range(1, 100))
+        text = "\n".join(f"line {n}" for n in range(1, 6041))  # 151 chunks
+        embed_calls = []
+        progress = []
+
+        def fail_embed(texts):
+            embed_calls.append(texts)
+            raise AssertionError("over-limit repo must be rejected before embedding")
+
+        with self.assertRaises(RepoTooManyChunks) as context:
+            build_index(
+                "https://github.com/acme/demo",
+                fetch_json=FakeFetcher(
+                    {
+                        meta_url: {
+                            "size": 10,
+                            "private": False,
+                            "default_branch": "main",
+                        },
+                        tree_url: {
+                            "truncated": False,
+                            "tree": [
+                                {
+                                    "path": "a.py",
+                                    "type": "blob",
+                                    "size": len(text),
+                                }
+                            ],
+                        },
+                    }
+                ),
+                fetch_bytes=FakeFetcher({raw_url: text.encode()}),
+                embed_passages=fail_embed,
+                progress=progress.append,
+            )
+        self.assertEqual(embed_calls, [])
+        message = str(context.exception)
+        self.assertIn("150", message)
+        self.assertIn("too large", message.lower())
+        stages = [event["stage"] for event in progress]
+        self.assertIn("download", stages)
+        self.assertIn("chunking", stages)
+        self.assertNotIn("embedding", stages)
+        self.assertEqual(MAX_CHUNKS, 150)
+
+    def test_build_index_reports_progress_including_embedding_batches(self):
+        meta_url = "https://api.github.com/repos/acme/demo"
+        tree_url = "https://api.github.com/repos/acme/demo/git/trees/main?recursive=1"
+        raw_url = "https://raw.githubusercontent.com/acme/demo/main/a.py"
+        text = "\n".join(f"line {n}" for n in range(1, 161))  # 4 chunks
+        progress = []
         index = build_index(
             "https://github.com/acme/demo",
             fetch_json=FakeFetcher(
@@ -449,12 +499,44 @@ class SearchTests(unittest.TestCase):
             ),
             fetch_bytes=FakeFetcher({raw_url: text.encode()}),
             embed_passages=lambda texts: [[1.0] for _ in texts],
-            max_chunks=1,
+            progress=progress.append,
+            embed_batch_size=2,
         )
-        self.assertEqual(len(index.chunks), 1)
-        self.assertEqual(len(index.vectors), 1)
-        self.assertTrue(any("Partially indexed a.py" in w for w in index.warnings))
-        self.assertEqual(MAX_CHUNKS, 3000)
+        self.assertEqual(len(index.chunks), 4)
+        stages = [event["stage"] for event in progress]
+        self.assertIn("listing", stages)
+        self.assertIn("download", stages)
+        self.assertIn("chunking", stages)
+        self.assertIn("embedding", stages)
+        embed_events = [
+            (event["current"], event["total"])
+            for event in progress
+            if event["stage"] == "embedding"
+        ]
+        self.assertEqual(embed_events, [(0, 4), (2, 4), (4, 4)])
+        download_event = next(
+            event for event in progress if event["stage"] == "download"
+        )
+        self.assertEqual((download_event["current"], download_event["total"]), (1, 1))
+
+    def test_bundled_markupsafe_demo_loads_without_calling_github(self):
+        clear_index_cache()
+
+        def fail(*args, **kwargs):
+            raise AssertionError("bundled demo must not call GitHub or embed")
+
+        index, source, _ = get_index(
+            "https://github.com/pallets/markupsafe",
+            fetch_json=fail,
+            fetch_bytes=fail,
+            embed_passages=fail,
+            index_dir=None,
+        )
+        self.assertEqual(source, "prebuilt")
+        self.assertEqual(index.owner, "pallets")
+        self.assertEqual(index.repo, "markupsafe")
+        self.assertEqual(len(index.chunks), 81)
+        self.assertEqual(len(index.chunks), len(index.vectors))
 
 
 if __name__ == "__main__":

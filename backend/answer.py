@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import queue
+import threading
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Iterator
+
+from .repo import RepoError
 
 from .llm import (
     LLMError,
@@ -73,6 +77,7 @@ def answer_repo(
     index_dir: Path | str | None = DEFAULT_INDEX_DIR,
     chat_fn: Callable[[list[dict[str, str]]], Any] = call_groq,
     prebuilt_dir: Path | str | None = PREBUILT_INDEX_DIR,
+    progress: Callable[[dict[str, Any]], None] | None = None,
 ) -> dict[str, Any]:
     cleaned = validate_question(question)
     validate_top_k(top_k)
@@ -83,6 +88,7 @@ def answer_repo(
         embed_passages=embed_passages,
         index_dir=index_dir,
         prebuilt_dir=prebuilt_dir,
+        progress=progress,
     )
     candidates = search_index(index, cleaned, top_k=top_k, embed_query=embed_query)
     messages, used_chunks = build_messages(cleaned, candidates)
@@ -108,3 +114,43 @@ def answer_repo(
         }
     )
     return response
+
+
+def stream_answer_events(
+    repo_url: str,
+    question: str,
+    top_k: int = TOP_K_DEFAULT,
+    answer_fn: Callable[..., dict[str, Any]] | None = None,
+) -> Iterator[dict[str, Any]]:
+    """Run the answer flow in a worker and yield progress/result events."""
+    run = answer_fn if answer_fn is not None else answer_repo
+    events: queue.Queue[dict[str, Any] | None] = queue.Queue()
+
+    def progress(event: dict[str, Any]) -> None:
+        events.put({"type": "progress", **event})
+
+    def worker() -> None:
+        try:
+            result = run(repo_url, question, top_k=top_k, progress=progress)
+            events.put({"type": "result", "data": result})
+        except RepoError as exc:
+            events.put(
+                {"type": "error", "status": exc.status_code, "detail": str(exc)}
+            )
+        except Exception:
+            events.put(
+                {
+                    "type": "error",
+                    "status": 502,
+                    "detail": "Unexpected server error.",
+                }
+            )
+        finally:
+            events.put(None)
+
+    threading.Thread(target=worker, daemon=True).start()
+    while True:
+        event = events.get()
+        if event is None:
+            break
+        yield event

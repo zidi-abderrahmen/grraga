@@ -6,7 +6,7 @@ import os
 from dataclasses import dataclass
 
 CHUNK_SIZE_LINES = 40
-MAX_CHUNKS = 3000
+MAX_CHUNKS = 150
 MAX_FILE_SIZE_BYTES = 200_000
 MAX_TOTAL_FILE_BYTES = 3_000_000
 
