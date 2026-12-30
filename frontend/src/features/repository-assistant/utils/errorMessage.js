@@ -1,0 +1,25 @@
+export function errorMessage(detail, status) {
+  if (typeof detail === "string" && detail) return detail;
+  if (Array.isArray(detail)) {
+    const messages = detail
+      .map((item) => item?.msg)
+      .filter((msg) => typeof msg === "string" && msg);
+    if (messages.length > 0) return messages.join(" ");
+  }
+  if (status === 429) {
+    return "Limit reached (429). Saved demos are free; please try again later.";
+  }
+  if (status === 413) {
+    return "Repository is too large to index. Try a smaller public repository.";
+  }
+  if (status === 404) {
+    return "Repository not found or private. Only public repositories are supported.";
+  }
+  if (status === 400) {
+    return "Check the GitHub repo link and question, then try again.";
+  }
+  if (status >= 500) {
+    return "The model providers failed. Please try again later.";
+  }
+  return `Request failed (HTTP ${status}).`;
+}
