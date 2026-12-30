@@ -1,4 +1,6 @@
-export const DEMOS = [
+import type { DemoRepository } from "./types.js";
+
+export const DEMOS: DemoRepository[] = [
   {
     label: "tawsil-food",
     repoUrl: "https://github.com/zidi-abderrahmen/tawsil-food",

@@ -1,6 +1,11 @@
 import { modeLabel } from "../utils/comparisonFormatters.js";
+import type { StreamProgressEvent } from "../types.js";
 
-export function ComparisonProgress({ progress }) {
+type Props = {
+  progress: StreamProgressEvent | null;
+};
+
+export function ComparisonProgress({ progress }: Props) {
   if (!progress) return null;
 
   return (

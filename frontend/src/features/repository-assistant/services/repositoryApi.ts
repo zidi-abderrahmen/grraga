@@ -1,13 +1,19 @@
+import type { SavedDemosResponse, StreamEvent } from "../types.js";
+
 const API_BASE_URL = __API_BASE_URL__.replace(/\/+$/, "");
 
-export async function fetchSavedDemos() {
+export async function fetchSavedDemos(): Promise<SavedDemosResponse | null> {
   const response = await fetch(`${API_BASE_URL}/api/repo/compare/demos`);
   if (!response.ok) return null;
-  const data = await response.json();
+  const data: SavedDemosResponse = await response.json();
   return data;
 }
 
-export async function streamComparison(repoUrl, question, onEvent) {
+export async function streamComparison(
+  repoUrl: string,
+  question: string,
+  onEvent: (event: StreamEvent) => void
+): Promise<void> {
   const response = await fetch(`${API_BASE_URL}/api/repo/compare/stream`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -15,7 +21,7 @@ export async function streamComparison(repoUrl, question, onEvent) {
   });
 
   if (!response.ok) {
-    let data = null;
+    let data: { detail?: unknown; status?: number } | null = null;
     try {
       data = await response.json();
     } catch {
@@ -32,10 +38,10 @@ export async function streamComparison(repoUrl, question, onEvent) {
   const decoder = new TextDecoder();
   let buffer = "";
 
-  const handleLine = (line) => {
+  const handleLine = (line: string) => {
     const trimmed = line.trim();
     if (!trimmed) return;
-    const streamEvent = JSON.parse(trimmed);
+    const streamEvent = JSON.parse(trimmed) as StreamEvent;
     onEvent(streamEvent);
   };
 

@@ -1,7 +1,12 @@
-import { ComparisonColumn } from "./ComparisonColumn.jsx";
-import { formatIndexing, modeLabel, providerLabel, primaryResult } from "../utils/comparisonFormatters.js";
+import { ComparisonColumn } from "./ComparisonColumn.js";
+import { formatIndexing, primaryResult } from "../utils/comparisonFormatters.js";
+import type { Comparison } from "../types.js";
 
-export function ComparisonResult({ comparison }) {
+type Props = {
+  comparison: Comparison;
+};
+
+export function ComparisonResult({ comparison }: Props) {
   const primary = primaryResult(comparison);
   return (
     <section className="bg-white border border-[#d0d7de] rounded-[12px] p-[1.15rem] mb-4 shadow-[0_1px_2px_rgba(31,35,40,0.04)] resp-panel" aria-label="Comparison result">
