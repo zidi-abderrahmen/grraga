@@ -10,16 +10,18 @@ from fastapi.testclient import TestClient
 
 from backend import main as main_module
 from backend.answer import answer_repo, compare_repo
-from backend.search import RepoTooManyChunks, SearchInputError
+from backend.search import RepoTooManyChunks, SearchInputError, clear_index_cache
 from backend.llm import (
     MAX_ANSWER_TOKENS,
     MAX_PROMPT_TOKENS,
     MAX_REQUEST_TOKENS,
     LLMConfigError,
+    LLMError,
     GroqResult,
     RateLimitError,
     build_messages,
     call_groq,
+    call_llm,
     estimate_request_tokens,
 )
 
@@ -84,7 +86,7 @@ class GroqCallTests(unittest.TestCase):
     def test_missing_api_key_raises_clear_config_error(self):
         with mock.patch.dict(
             os.environ,
-            {"GROQ_MODEL": "test-model", "GROQ_API_KEY": ""},
+            {"GROQ_MODEL": "test-model", "GROQ_API_KEY": "", "GROQ_FAKE_429": ""},
         ):
             with self.assertRaises(LLMConfigError) as context:
                 call_groq([{"role": "user", "content": "hi"}])
@@ -100,7 +102,11 @@ class GroqCallTests(unittest.TestCase):
         )
         with mock.patch.dict(
             os.environ,
-            {"GROQ_MODEL": "test-model", "GROQ_API_KEY": "test-key"},
+            {
+                "GROQ_MODEL": "test-model",
+                "GROQ_API_KEY": "test-key",
+                "GROQ_FAKE_429": "",
+            },
         ):
             with mock.patch("urllib.request.urlopen", side_effect=error):
                 with self.assertRaises(RateLimitError) as context:
@@ -126,7 +132,11 @@ class GroqCallTests(unittest.TestCase):
         response = self._make_response("Use [1].")
         with mock.patch.dict(
             os.environ,
-            {"GROQ_MODEL": "env-model-name", "GROQ_API_KEY": "test-key"},
+            {
+                "GROQ_MODEL": "env-model-name",
+                "GROQ_API_KEY": "test-key",
+                "GROQ_FAKE_429": "",
+            },
         ):
             with mock.patch("urllib.request.urlopen", return_value=response) as urlopen:
                 with self.assertLogs("backend.llm", level="INFO") as logs:
@@ -155,16 +165,146 @@ class GroqCallTests(unittest.TestCase):
         )
         with mock.patch.dict(
             os.environ,
-            {"GROQ_MODEL": "env-model-name", "GROQ_API_KEY": "test-key"},
+            {
+                "GROQ_MODEL": "env-model-name",
+                "GROQ_API_KEY": "test-key",
+                "GROQ_FAKE_429": "",
+            },
         ):
             with mock.patch("urllib.request.urlopen", return_value=response):
                 result = call_groq([{"role": "user", "content": "hi"}])
         self.assertEqual(result.finish_reason, "length")
         self.assertTrue(result.truncated)
 
+    def _fallback_env(self, **overrides):
+        env = {
+            "GROQ_MODEL": "groq-model",
+            "GROQ_API_KEY": "test-key",
+            "GROQ_FAKE_429": "",
+            "OPENROUTER_MODEL": "openrouter-model",
+            "OPENROUTER_API_KEY": "fallback-key",
+        }
+        env.update(overrides)
+        return mock.patch.dict(os.environ, env)
+
+    def test_groq_failure_falls_back_to_openrouter(self):
+        groq_error = urllib.error.HTTPError(
+            "https://api.groq.com/openai/v1/chat/completions",
+            429,
+            "Too Many Requests",
+            {},
+            io.BytesIO(b'{"error":{"message":"rate limited"}}'),
+        )
+        fallback_response = self._make_response(
+            "Fallback [1].",
+            usage={"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15},
+        )
+        with self._fallback_env():
+            with mock.patch(
+                "urllib.request.urlopen",
+                side_effect=[groq_error, fallback_response],
+            ) as urlopen:
+                result = call_llm([{"role": "user", "content": "hi"}])
+        self.assertEqual(result.answer, "Fallback [1].")
+        self.assertEqual(result.provider, "openrouter")
+        self.assertEqual(result.model, "openrouter-model")
+        self.assertEqual(urlopen.call_count, 2)
+        first_request = urlopen.call_args_list[0].args[0]
+        second_request = urlopen.call_args_list[1].args[0]
+        self.assertEqual(
+            first_request.full_url, "https://api.groq.com/openai/v1/chat/completions"
+        )
+        self.assertEqual(
+            second_request.full_url,
+            "https://openrouter.ai/api/v1/chat/completions",
+        )
+        payload = json.loads(second_request.data.decode("utf-8"))
+        self.assertEqual(payload["model"], "openrouter-model")
+
+    def test_groq_success_does_not_call_openrouter(self):
+        response = self._make_response("Groq [1].")
+        with self._fallback_env():
+            with mock.patch(
+                "urllib.request.urlopen", return_value=response
+            ) as urlopen:
+                result = call_llm([{"role": "user", "content": "hi"}])
+        self.assertEqual(result.provider, "groq")
+        self.assertEqual(result.model, "groq-model")
+        self.assertEqual(urlopen.call_count, 1)
+
+    def test_both_providers_failing_raises_clear_llm_error(self):
+        groq_error = urllib.error.HTTPError(
+            "https://api.groq.com/openai/v1/chat/completions",
+            500,
+            "Server Error",
+            {},
+            io.BytesIO(b"{}"),
+        )
+        fallback_error = urllib.error.HTTPError(
+            "https://openrouter.ai/api/v1/chat/completions",
+            503,
+            "Unavailable",
+            {},
+            io.BytesIO(b"{}"),
+        )
+        with self._fallback_env():
+            with mock.patch(
+                "urllib.request.urlopen",
+                side_effect=[groq_error, fallback_error],
+            ):
+                with self.assertRaises(LLMError) as context:
+                    call_llm([{"role": "user", "content": "hi"}])
+        message = str(context.exception)
+        self.assertIn("Groq", message)
+        self.assertIn("OpenRouter", message)
+
+    def test_local_fake_429_switch_skips_groq_and_falls_back(self):
+        fallback_response = self._make_response("Fallback [1].")
+        with self._fallback_env(GROQ_FAKE_429="1"):
+            with mock.patch(
+                "urllib.request.urlopen", return_value=fallback_response
+            ) as urlopen:
+                result = call_llm([{"role": "user", "content": "hi"}])
+        self.assertEqual(result.provider, "openrouter")
+        self.assertEqual(urlopen.call_count, 1)
+        request = urlopen.call_args.args[0]
+        self.assertEqual(
+            request.full_url, "https://openrouter.ai/api/v1/chat/completions"
+        )
+
+    def test_local_fake_429_without_fallback_raises_rate_limit(self):
+        with self._fallback_env(
+            GROQ_FAKE_429="1", OPENROUTER_MODEL="", OPENROUTER_API_KEY=""
+        ):
+            with mock.patch("urllib.request.urlopen") as urlopen:
+                with self.assertRaises(RateLimitError) as context:
+                    call_llm([{"role": "user", "content": "hi"}])
+        self.assertIn("429", str(context.exception))
+        self.assertEqual(urlopen.call_count, 0)
+
+    def test_fake_429_switch_is_not_visitor_triggerable(self):
+        with self._fallback_env():
+            search = main_module.SearchRequest(
+                repo_url="https://github.com/acme/demo",
+                question="hi",
+                fake_groq_429=True,
+                force_429=True,
+            )
+            compare = main_module.CompareRequest(
+                repo_url="https://github.com/acme/demo",
+                question="hi",
+                fake_groq_429=True,
+            )
+        self.assertNotIn("fake_groq_429", search.model_dump())
+        self.assertNotIn("force_429", search.model_dump())
+        self.assertNotIn("fake_groq_429", compare.model_dump())
+        with self.assertRaises(TypeError):
+            call_groq([{"role": "user", "content": "hi"}], force_429=True)
+
 
 class AnswerRepoTests(unittest.TestCase):
     def _run_answer(self, chat_result):
+        clear_index_cache()
         with tempfile.TemporaryDirectory() as tmp:
             commit_url = "https://api.github.com/repos/acme/demo/commits?per_page=1"
             meta_url = "https://api.github.com/repos/acme/demo"
@@ -275,6 +415,20 @@ class AnswerRepoTests(unittest.TestCase):
             )
         self.assertEqual(result["indexing"]["source"], "prebuilt")
         self.assertEqual(result["chunks"][0]["path"], "a.py")
+
+    def test_answer_repo_reports_provider_and_model_that_answered(self):
+        result, _ = self._run_answer(
+            GroqResult(
+                answer="Fallback answer [1].",
+                finish_reason="stop",
+                truncated=False,
+                usage={"prompt_tokens": 100, "completion_tokens": 20, "total_tokens": 120},
+                provider="openrouter",
+                model="openrouter-model",
+            )
+        )
+        self.assertEqual(result["provider"], "openrouter")
+        self.assertEqual(result["model"], "openrouter-model")
 
     def test_answer_repo_warns_when_answer_is_cut_off(self):
         result, _ = self._run_answer(
@@ -413,6 +567,44 @@ class CompareTests(unittest.TestCase):
             result["code_aware"]["result"]["answer"], "Code-aware answer [1]."
         )
         self.assertEqual(result["model"], "test-model")
+        self.assertEqual(result["warning"], "")
+
+    def test_compare_warns_when_sides_use_different_models(self):
+        def fake_answer(repo_url, question, top_k=5, mode="simple", progress=None):
+            return {
+                "question": question,
+                "answer": f"{mode} answer [1].",
+                "chunks": [],
+                "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
+                "provider": "groq" if mode == "simple" else "openrouter",
+                "model": "groq-model" if mode == "simple" else "openrouter-model",
+            }
+
+        result = compare_repo(
+            "https://github.com/pallets/markupsafe",
+            "How does Markup.format work?",
+            answer_fn=fake_answer,
+        )
+        self.assertIn("different models", result["warning"])
+        self.assertIn("groq-model", result["warning"])
+        self.assertIn("openrouter-model", result["warning"])
+
+        def same_model_answer(repo_url, question, top_k=5, mode="simple", progress=None):
+            return {
+                "question": question,
+                "answer": f"{mode} answer [1].",
+                "chunks": [],
+                "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
+                "provider": "groq",
+                "model": "groq-model",
+            }
+
+        same = compare_repo(
+            "https://github.com/pallets/markupsafe",
+            "How does Markup.format work?",
+            answer_fn=same_model_answer,
+        )
+        self.assertEqual(same["warning"], "")
 
     def test_compare_validates_question_before_calling_model(self):
         def fail(*args, **kwargs):

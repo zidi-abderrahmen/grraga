@@ -126,6 +126,7 @@ class AnswerResponse(BaseModel):
     chunks: list[AnswerChunk]
     request_tokens_estimate: int
     model: str = ""
+    provider: str = ""
     saved: bool = False
     saved_at: str = ""
 
@@ -143,6 +144,7 @@ class CompareResponse(BaseModel):
     saved: bool = False
     saved_at: str = ""
     model: str = ""
+    warning: str = ""
     simple: CompareSide
     code_aware: CompareSide
 
