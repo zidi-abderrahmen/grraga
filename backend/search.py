@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gzip
 import json
 import math
 import os
@@ -26,6 +27,7 @@ from .chunking import (
 from .repo import (
     GitHubAPIError,
     RepoError,
+    _github_headers,
     _request_json,
     get_latest_commit_sha,
     list_repo_files,
@@ -38,6 +40,7 @@ TOP_K_MAX = 10
 REQUEST_TIMEOUT_SECONDS = 15
 MAX_CACHED_REPOS = 1
 DEFAULT_INDEX_DIR = Path(__file__).resolve().parent.parent / ".cache" / "indexes"
+PREBUILT_INDEX_DIR = Path(__file__).resolve().parent / "prebuilt_indexes"
 
 
 class SearchInputError(RepoError):
@@ -83,7 +86,7 @@ def validate_top_k(top_k: int) -> int:
 def _request_bytes(url: str) -> bytes | None:
     request = urllib.request.Request(
         url,
-        headers={"User-Agent": "github-repo-rag-assistant"},
+        headers=_github_headers(url),
     )
     try:
         with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:
@@ -364,10 +367,32 @@ def _save_index(path: Path, index: RepoIndex) -> None:
             temp_path.unlink(missing_ok=True)
 
 
-def _load_index(path: Path, expected_commit: str) -> RepoIndex:
-    with path.open("r", encoding="utf-8") as handle:
-        data = json.load(handle)
-    if not isinstance(data, dict) or data.get("commit") != expected_commit:
+def _find_prebuilt_index(
+    directory: Path, owner: str, repo: str
+) -> Path | None:
+    if not directory.is_dir():
+        return None
+    prefix = f"{_safe_part(owner.lower())}__{_safe_part(repo.lower())}__"
+    candidates = sorted(
+        path
+        for path in directory.iterdir()
+        if path.is_file()
+        and path.name.startswith(prefix)
+        and (path.name.endswith(".json") or path.name.endswith(".json.gz"))
+    )
+    return candidates[-1] if candidates else None
+
+
+def _load_index(path: Path, expected_commit: str | None = None) -> RepoIndex:
+    if path.name.endswith(".gz"):
+        with gzip.open(path, "rt", encoding="utf-8") as handle:
+            data = json.load(handle)
+    else:
+        with path.open("r", encoding="utf-8") as handle:
+            data = json.load(handle)
+    if not isinstance(data, dict):
+        raise ValueError("Invalid cached index.")
+    if expected_commit is not None and data.get("commit") != expected_commit:
         raise ValueError("Cached index did not match commit.")
     raw_chunks = data["chunks"]
     raw_vectors = data["vectors"]
@@ -401,15 +426,48 @@ def _load_index(path: Path, expected_commit: str) -> RepoIndex:
     )
 
 
+def _cached_prebuilt_index(owner: str, repo: str) -> RepoIndex | None:
+    prefix = f"prebuilt:{owner.lower()}/{repo.lower()}@"
+    with _cache_lock:
+        for key, cached in _index_cache.items():
+            if key.startswith(prefix):
+                return cached
+    return None
+
+
+def _cache_index(key: str, index: RepoIndex) -> None:
+    with _cache_lock:
+        if len(_index_cache) >= MAX_CACHED_REPOS:
+            _index_cache.clear()
+        _index_cache[key] = index
+
+
 def get_index(
     repo_url: str,
     fetch_json: Callable[[str], Any] = _request_json,
     fetch_bytes: Callable[[str], bytes | None] = _request_bytes,
     embed_passages: Callable[[list[str]], list[list[float]]] | None = None,
     index_dir: Path | str | None = DEFAULT_INDEX_DIR,
+    prebuilt_dir: Path | str | None = PREBUILT_INDEX_DIR,
 ) -> tuple[RepoIndex, str, float]:
     start = time.perf_counter()
     owner, repo = parse_repo_url(repo_url)
+
+    if prebuilt_dir is not None:
+        prebuilt_path = _find_prebuilt_index(Path(prebuilt_dir), owner, repo)
+        if prebuilt_path is not None:
+            cached = _cached_prebuilt_index(owner, repo)
+            if cached is not None:
+                return cached, "memory", time.perf_counter() - start
+            try:
+                loaded = _load_index(prebuilt_path)
+            except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError):
+                loaded = None
+            if loaded is not None:
+                key = f"prebuilt:{owner.lower()}/{repo.lower()}@{loaded.commit}"
+                _cache_index(key, loaded)
+                return loaded, "prebuilt", time.perf_counter() - start
+
     commit = get_latest_commit_sha(owner, repo, fetch_json=fetch_json)
     key = f"{owner.lower()}/{repo.lower()}@{commit}"
     with _cache_lock:
@@ -426,10 +484,7 @@ def get_index(
             except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError):
                 loaded = None
             if loaded is not None:
-                with _cache_lock:
-                    if len(_index_cache) >= MAX_CACHED_REPOS:
-                        _index_cache.clear()
-                    _index_cache[key] = loaded
+                _cache_index(key, loaded)
                 return loaded, "disk", time.perf_counter() - start
 
     index = build_index(
@@ -444,10 +499,7 @@ def get_index(
             _save_index(_index_file(directory, owner, repo, commit), index)
         except OSError as exc:
             index.warnings.append(f"Could not save index to disk: {exc}")
-    with _cache_lock:
-        if len(_index_cache) >= MAX_CACHED_REPOS:
-            _index_cache.clear()
-        _index_cache[key] = index
+    _cache_index(key, index)
     return index, "built", 0.0
 
 
@@ -482,6 +534,7 @@ def search_repo(
     embed_passages: Callable[[list[str]], list[list[float]]] | None = None,
     embed_query: Callable[[str], list[float]] | None = None,
     index_dir: Path | str | None = DEFAULT_INDEX_DIR,
+    prebuilt_dir: Path | str | None = PREBUILT_INDEX_DIR,
 ) -> dict[str, Any]:
     cleaned = validate_question(question)
     validate_top_k(top_k)
@@ -491,6 +544,7 @@ def search_repo(
         fetch_bytes=fetch_bytes,
         embed_passages=embed_passages,
         index_dir=index_dir,
+        prebuilt_dir=prebuilt_dir,
     )
     results = search_index(index, cleaned, top_k=top_k, embed_query=embed_query)
     response = response_metadata(index, source, load_seconds)
