@@ -55,6 +55,7 @@ function formatIndexing(indexing, commit) {
 export default function App() {
   const [repoUrl, setRepoUrl] = useState("");
   const [question, setQuestion] = useState("");
+  const [mode, setMode] = useState("code-aware");
   const [result, setResult] = useState(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -80,7 +81,7 @@ export default function App() {
       const response = await fetch(`${API_BASE_URL}/api/repo/answer/stream`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ repo_url: repoUrl, question, top_k: 5 }),
+        body: JSON.stringify({ repo_url: repoUrl, question, top_k: 5, mode }),
       });
 
       if (!response.ok) {
@@ -165,6 +166,19 @@ export default function App() {
         </div>
 
         <div>
+          <label htmlFor="chunking-mode">Chunking</label>
+          <select
+            id="chunking-mode"
+            value={mode}
+            onChange={(event) => setMode(event.target.value)}
+            disabled={loading}
+          >
+            <option value="simple">Simple</option>
+            <option value="code-aware">Code-aware</option>
+          </select>
+        </div>
+
+        <div>
           {DEMOS.map((demo) => (
             <button
               type="button"
@@ -229,7 +243,7 @@ export default function App() {
           </section>
 
           <section>
-            <h2>Chunks used</h2>
+            <h2>Chunks used ({result.chunks.length})</h2>
             {result.chunks.length === 0 ? (
               <p>No chunks were sent to the model.</p>
             ) : (
@@ -238,7 +252,9 @@ export default function App() {
                   <li key={`${chunk.label}-${chunk.path}-${chunk.start_line}`}>
                     <h3>
                       [{chunk.label}] {chunk.path}:{chunk.start_line}-
-                      {chunk.end_line} (score {chunk.score.toFixed(3)}
+                      {chunk.end_line}
+                      {chunk.symbol ? ` — ${chunk.symbol}` : ""} (score{" "}
+                      {chunk.score.toFixed(3)}
                       {chunk.truncated ? ", truncated" : ""})
                     </h3>
                     <pre>{chunk.text}</pre>
