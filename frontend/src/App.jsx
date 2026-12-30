@@ -56,6 +56,12 @@ function modeLabel(mode) {
   return mode === "code-aware" ? "Code-aware" : "Simple";
 }
 
+function providerLabel(provider) {
+  if (provider === "groq") return "Groq";
+  if (provider === "openrouter") return "OpenRouter";
+  return provider;
+}
+
 function sideResult(side) {
   return side?.ok && side.result ? side.result : null;
 }
@@ -78,6 +84,9 @@ function CompareColumn({ title, side }) {
           <p className="side-meta">
             Mode: {modeLabel(side.mode)}
             {result.model ? ` · Model: ${result.model}` : ""}
+            {result.provider
+              ? ` · Provider: ${providerLabel(result.provider)}`
+              : ""}
           </p>
 
           {result.warnings?.length > 0 && (
@@ -142,6 +151,12 @@ function CompareResult({ comparison }) {
         <p className="saved-badge" role="status">
           Saved result · date {comparison.saved_at} · model {comparison.model}.
           Loaded without calling Groq.
+        </p>
+      )}
+
+      {comparison.warning && (
+        <p className="compare-warning" role="alert">
+          {comparison.warning}
         </p>
       )}
 
