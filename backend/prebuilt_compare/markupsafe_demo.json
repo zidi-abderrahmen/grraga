@@ -1,0 +1,592 @@
+{
+  "comparisons": [
+    {
+      "id": "markup-format",
+      "repo_url": "https://github.com/pallets/markupsafe",
+      "question": "How does Markup.format work?",
+      "saved": true,
+      "saved_at": "2026-12-30",
+      "model": "openai/gpt-oss-120b",
+      "simple": {
+        "mode": "simple",
+        "ok": true,
+        "status": 200,
+        "error": "",
+        "result": {
+          "owner": "pallets",
+          "repo": "markupsafe",
+          "default_branch": "main",
+          "commit": "4e111271b1494995708a9e878a10829b5e10c7ba",
+          "mode": "simple",
+          "file_count": 47,
+          "chunk_count": 81,
+          "warnings": [
+            "Skipped src/markupsafe/py.typed: empty or missing file size.",
+            "Skipped tests/__init__.py: empty or missing file size.",
+            "Skipped 4 binary files (not indexed): docs/_static/markupsafe-icon.svg, docs/_static/markupsafe-logo.svg, docs/_static/markupsafe-name.svg, uv.lock."
+          ],
+          "indexing": {
+            "source": "prebuilt",
+            "load_seconds": 0.0105,
+            "timings": {
+              "download_seconds": 12.8878,
+              "chunking_seconds": 0.0012,
+              "embedding_seconds": 7.2055,
+              "total_seconds": 20.0945
+            }
+          },
+          "question": "How does Markup.format work?",
+          "answer": "`Markup.format` extends Python's normal `str.format` behavior with HTML-aware handling for replacement values.\n\nFor each replacement field:\n\n1. If the value defines `__html_format__(format_spec)`, MarkupSafe calls it instead of the usual `__format__` method. It receives the format specifier and must return a string or a `Markup` instance.\n2. Otherwise, if the value defines `__html__()`, that method is called. If a format specifier was supplied but the value has no `__html_format__`, formatting raises `ValueError`.\n3. If neither HTML method is present, normal Python formatting is used and the resulting text is escaped before it is inserted.\n\nThe result returned by an HTML hook is still passed through MarkupSafe's escaping behavior. A returned `Markup` value is recognized as already-safe markup; an ordinary string is escaped. The final formatted result is a `Markup` instance.\n\nThe retrieved documentation describes this formatting protocol, and the tests verify that `__html_format__` takes precedence over `__html__` and that ordinary values are formatted safely [1][3]. The retrieved source excerpt only contains the end of the formatter implementation, so it does not show the complete `Markup.format` delegation path.",
+          "finish_reason": "stop",
+          "usage": {
+            "prompt_tokens": 1702,
+            "completion_tokens": 590,
+            "total_tokens": 2292
+          },
+          "chunks": [
+            {
+              "label": 1,
+              "path": "docs/formatting.rst",
+              "start_line": 1,
+              "end_line": 40,
+              "score": 0.8215130430709565,
+              "text": ".. currentmodule:: markupsafe\n\nString Formatting\n=================\n\nThe :class:`Markup` class can be used as a format string. Objects\nformatted into a markup string will be escaped first.\n\n\nFormat Method\n-------------\n\nThe ``format`` method extends the standard :meth:`str.format` behavior\nto use an ``__html_format__`` method.\n\n#.  If an object has an ``__html_format__`` method, it is called as a\n    replacement for the ``__format__`` method. It is passed a format\n    specifier if it's given. The method must return a string or\n    :class:`Markup` instance.\n\n#.  If an object has an ``__html__`` method, it is called. If a format\n    specifier was passed and the class defined ``__html__`` but not\n    ``__html_format__``, a ``ValueError`` is raised.\n\n#.  Otherwise Python's default format behavior is used and the result\n    is escaped.\n\nFor example, to implement a ``User`` that wraps its ``name`` in a\n``span`` tag, and adds a link when using the ``\"link\"`` format\nspecifier:\n\n.. code-block:: python\n\n    class User(object):\n        def __init__(self, id, name):\n            self.id = id\n            self.name = name\n\n        def __html_format__(self, format_spec):\n            if format_spec == \"link\":",
+              "truncated": false,
+              "symbol": ""
+            },
+            {
+              "label": 2,
+              "path": "docs/formatting.rst",
+              "start_line": 41,
+              "end_line": 77,
+              "score": 0.7992764634890063,
+              "text": "                return Markup(\n                    '<a href=\"/user/{}\">{}</a>'\n                ).format(self.id, self.__html__())\n            elif format_spec:\n                raise ValueError(\"Invalid format spec\")\n            return self.__html__()\n\n        def __html__(self):\n            return Markup(\n                '<span class=\"user\">{0}</span>'\n            ).format(self.name)\n\n\n.. code-block:: pycon\n\n    >>> user = User(3, \"<script>\")\n    >>> escape(user)\n    Markup('<span class=\"user\">&lt;script&gt;</span>')\n    >>> Markup(\"<p>User: {user:link}\").format(user=user)\n    Markup('<p>User: <a href=\"/user/3\"><span class=\"user\">&lt;script&gt;</span></a>\n\nSee Python's docs on :ref:`format string syntax <python:formatstrings>`.\n\n\nprintf-style Formatting\n-----------------------\n\nBesides escaping, there's no special behavior involved with percent\nformatting.\n\n.. code-block:: pycon\n\n    >>> user = User(3, \"<script>\")\n    >>> Markup('<a href=\"/user/%d\">%s</a>') % (user.id, user.name)\n    Markup('<a href=\"/user/3\">&lt;script&gt;</a>')\n\nSee Python's docs on :ref:`printf-style formatting <python:old-string-formatting>`.",
+              "truncated": false,
+              "symbol": ""
+            },
+            {
+              "label": 3,
+              "path": "tests/test_markupsafe.py",
+              "start_line": 121,
+              "end_line": 160,
+              "score": 0.7930426394239908,
+              "text": "\n\ndef test_formatting_empty() -> None:\n    formatted = Markup(\"{}\").format(0)\n    assert formatted == Markup(\"0\")\n\n\ndef test_custom_formatting() -> None:\n    class HasHTMLOnly:\n        def __html__(self) -> Markup:\n            return Markup(\"<foo>\")\n\n    class HasHTMLAndFormat:\n        def __html__(self) -> Markup:\n            return Markup(\"<foo>\")\n\n        def __html_format__(self, spec: str) -> Markup:\n            return Markup(\"<FORMAT>\")\n\n    assert Markup(\"{0}\").format(HasHTMLOnly()) == Markup(\"<foo>\")\n    assert Markup(\"{0}\").format(HasHTMLAndFormat()) == Markup(\"<FORMAT>\")\n\n\ndef test_complex_custom_formatting() -> None:\n    class User:\n        def __init__(self, id: int, username: str) -> None:\n            self.id = id\n            self.username = username\n\n        def __html_format__(self, format_spec: str) -> Markup:\n            if format_spec == \"link\":\n                return Markup('<a href=\"/user/{0}\">{1}</a>').format(\n                    self.id, self.__html__()\n                )\n            elif format_spec:\n                raise ValueError(\"Invalid format spec\")\n\n            return self.__html__()\n\n        def __html__(self) -> Markup:",
+              "truncated": false,
+              "symbol": ""
+            },
+            {
+              "label": 4,
+              "path": "README.md",
+              "start_line": 1,
+              "end_line": 40,
+              "score": 0.769668867216199,
+              "text": "<div align=\"center\"><img src=\"https://raw.githubusercontent.com/pallets/markupsafe/refs/heads/stable/docs/_static/markupsafe-name.svg\" alt=\"\" height=\"150\"></div>\n\n# MarkupSafe\n\nMarkupSafe implements a text object that escapes characters so it is\nsafe to use in HTML and XML. Characters that have special meanings are\nreplaced so that they display as the actual characters. This mitigates\ninjection attacks, meaning untrusted user input can safely be displayed\non a page.\n\n\n## Examples\n\n```pycon\n>>> from markupsafe import Markup, escape\n\n>>> # escape replaces special characters and wraps in Markup\n>>> escape(\"<script>alert(document.cookie);</script>\")\nMarkup('&lt;script&gt;alert(document.cookie);&lt;/script&gt;')\n\n>>> # wrap in Markup to mark text \"safe\" and prevent escaping\n>>> Markup(\"<strong>Hello</strong>\")\nMarkup('<strong>hello</strong>')\n\n>>> escape(Markup(\"<strong>Hello</strong>\"))\nMarkup('<strong>hello</strong>')\n\n>>> # Markup is a str subclass\n>>> # methods and operators escape their arguments\n>>> template = Markup(\"Hello <em>{name}</em>\")\n>>> template.format(name='\"World\"')\nMarkup('Hello <em>&#34;World&#34;</em>')\n```\n\n## Donate\n\nThe Pallets organization develops and supports MarkupSafe and other\npopular packages. In order to grow the community of contributors and\nusers, and allow the maintainers to devote more time to the projects,\n[please donate today][].",
+              "truncated": false,
+              "symbol": ""
+            },
+            {
+              "label": 5,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 361,
+              "end_line": 389,
+              "score": 0.7657413056856844,
+              "text": "            # We need to make sure the format spec is str here as\n            # otherwise the wrong callback methods are invoked.\n            rv = super().format_field(value, str(format_spec))\n        return str(self.escape(rv))\n\n\nclass _MarkupEscapeHelper:\n    \"\"\"Helper for :meth:`Markup.__mod__`.\"\"\"\n\n    __slots__ = (\"obj\", \"escape\")\n\n    def __init__(self, obj: t.Any, escape: _TPEscape) -> None:\n        self.obj: t.Any = obj\n        self.escape: _TPEscape = escape\n\n    def __getitem__(self, key: t.Any, /) -> te.Self:\n        return self.__class__(self.obj[key], self.escape)\n\n    def __str__(self, /) -> str:\n        return str(self.escape(self.obj))\n\n    def __repr__(self, /) -> str:\n        return str(self.escape(repr(self.obj)))\n\n    def __int__(self, /) -> int:\n        return int(self.obj)\n\n    def __float__(self, /) -> float:\n        return float(self.obj)",
+              "truncated": false,
+              "symbol": ""
+            }
+          ],
+          "request_tokens_estimate": 3216,
+          "model": "openai/gpt-oss-120b",
+          "saved": true,
+          "saved_at": "2026-12-30"
+        }
+      },
+      "code_aware": {
+        "mode": "code-aware",
+        "ok": true,
+        "status": 200,
+        "error": "",
+        "result": {
+          "owner": "pallets",
+          "repo": "markupsafe",
+          "default_branch": "main",
+          "commit": "4e111271b1494995708a9e878a10829b5e10c7ba",
+          "mode": "code-aware",
+          "file_count": 47,
+          "chunk_count": 100,
+          "warnings": [
+            "Skipped src/markupsafe/py.typed: empty or missing file size.",
+            "Skipped tests/__init__.py: empty or missing file size.",
+            "Skipped 4 binary files (not indexed): docs/_static/markupsafe-icon.svg, docs/_static/markupsafe-logo.svg, docs/_static/markupsafe-name.svg, uv.lock."
+          ],
+          "indexing": {
+            "source": "prebuilt",
+            "load_seconds": 0.0188,
+            "timings": {
+              "download_seconds": 5.9865,
+              "chunking_seconds": 0.0133,
+              "embedding_seconds": 7.7013,
+              "total_seconds": 13.7011
+            }
+          },
+          "question": "How does Markup.format work?",
+          "answer": "`Markup.format` extends Python's built-in `str.format` behavior with HTML-aware formatting for replacement values. For each field, MarkupSafe applies the following rules:\n\n1. If the value defines `__html_format__(format_spec)`, that method is called instead of the usual `__format__` method. It receives the format specifier and must return a string or a `Markup` instance.\n2. Otherwise, if the value defines `__html__()`, that method is called. If a format specifier was supplied but the value does not define `__html_format__`, a `ValueError` is raised.\n3. Otherwise, Python's normal formatting behavior is used, and the resulting text is escaped.\n\nThe formatted result is passed through the markup object's escaping behavior. A returned `Markup` value remains safe markup, while an ordinary string is HTML-escaped. The final result is a `Markup` instance.\n\nThe tests confirm that `__html_format__` takes precedence over `__html__`. The retrieved implementation also shows that `Markup` itself defines `__html_format__`: it returns itself when no format specifier is supplied and raises `ValueError` for a non-empty specifier [2][4].",
+          "finish_reason": "stop",
+          "usage": {
+            "prompt_tokens": 1290,
+            "completion_tokens": 711,
+            "total_tokens": 2001
+          },
+          "chunks": [
+            {
+              "label": 1,
+              "path": "docs/formatting.rst",
+              "start_line": 1,
+              "end_line": 40,
+              "score": 0.8215130430709565,
+              "text": ".. currentmodule:: markupsafe\n\nString Formatting\n=================\n\nThe :class:`Markup` class can be used as a format string. Objects\nformatted into a markup string will be escaped first.\n\n\nFormat Method\n-------------\n\nThe ``format`` method extends the standard :meth:`str.format` behavior\nto use an ``__html_format__`` method.\n\n#.  If an object has an ``__html_format__`` method, it is called as a\n    replacement for the ``__format__`` method. It is passed a format\n    specifier if it's given. The method must return a string or\n    :class:`Markup` instance.\n\n#.  If an object has an ``__html__`` method, it is called. If a format\n    specifier was passed and the class defined ``__html__`` but not\n    ``__html_format__``, a ``ValueError`` is raised.\n\n#.  Otherwise Python's default format behavior is used and the result\n    is escaped.\n\nFor example, to implement a ``User`` that wraps its ``name`` in a\n``span`` tag, and adds a link when using the ``\"link\"`` format\nspecifier:\n\n.. code-block:: python\n\n    class User(object):\n        def __init__(self, id, name):\n            self.id = id\n            self.name = name\n\n        def __html_format__(self, format_spec):\n            if format_spec == \"link\":",
+              "truncated": false,
+              "symbol": ""
+            },
+            {
+              "label": 2,
+              "path": "tests/test_markupsafe.py",
+              "start_line": 128,
+              "end_line": 141,
+              "score": 0.8048403248098475,
+              "text": "def test_custom_formatting() -> None:\n    class HasHTMLOnly:\n        def __html__(self) -> Markup:\n            return Markup(\"<foo>\")\n\n    class HasHTMLAndFormat:\n        def __html__(self) -> Markup:\n            return Markup(\"<foo>\")\n\n        def __html_format__(self, spec: str) -> Markup:\n            return Markup(\"<FORMAT>\")\n\n    assert Markup(\"{0}\").format(HasHTMLOnly()) == Markup(\"<foo>\")\n    assert Markup(\"{0}\").format(HasHTMLAndFormat()) == Markup(\"<FORMAT>\")",
+              "truncated": false,
+              "symbol": "test_custom_formatting"
+            },
+            {
+              "label": 3,
+              "path": "docs/formatting.rst",
+              "start_line": 41,
+              "end_line": 77,
+              "score": 0.7992764634890063,
+              "text": "                return Markup(\n                    '<a href=\"/user/{}\">{}</a>'\n                ).format(self.id, self.__html__())\n            elif format_spec:\n                raise ValueError(\"Invalid format spec\")\n            return self.__html__()\n\n        def __html__(self):\n            return Markup(\n                '<span class=\"user\">{0}</span>'\n            ).format(self.name)\n\n\n.. code-block:: pycon\n\n    >>> user = User(3, \"<script>\")\n    >>> escape(user)\n    Markup('<span class=\"user\">&lt;script&gt;</span>')\n    >>> Markup(\"<p>User: {user:link}\").format(user=user)\n    Markup('<p>User: <a href=\"/user/3\"><span class=\"user\">&lt;script&gt;</span></a>\n\nSee Python's docs on :ref:`format string syntax <python:formatstrings>`.\n\n\nprintf-style Formatting\n-----------------------\n\nBesides escaping, there's no special behavior involved with percent\nformatting.\n\n.. code-block:: pycon\n\n    >>> user = User(3, \"<script>\")\n    >>> Markup('<a href=\"/user/%d\">%s</a>') % (user.id, user.name)\n    Markup('<a href=\"/user/3\">&lt;script&gt;</a>')\n\nSee Python's docs on :ref:`printf-style formatting <python:old-string-formatting>`.",
+              "truncated": false,
+              "symbol": ""
+            },
+            {
+              "label": 4,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 335,
+              "end_line": 339,
+              "score": 0.7879577995522177,
+              "text": "    def __html_format__(self, format_spec: str, /) -> te.Self:\n        if format_spec:\n            raise ValueError(\"Unsupported format specification for Markup.\")\n\n        return self",
+              "truncated": false,
+              "symbol": "Markup.__html_format__"
+            },
+            {
+              "label": 5,
+              "path": "tests/test_markupsafe.py",
+              "start_line": 144,
+              "end_line": 174,
+              "score": 0.7769405976489858,
+              "text": "def test_complex_custom_formatting() -> None:\n    class User:\n        def __init__(self, id: int, username: str) -> None:\n            self.id = id\n            self.username = username\n\n        def __html_format__(self, format_spec: str) -> Markup:\n            if format_spec == \"link\":\n                return Markup('<a href=\"/user/{0}\">{1}</a>').format(\n                    self.id, self.__html__()\n                )\n            elif format_spec:\n                raise ValueError(\"Invalid format spec\")\n\n            return self.__html__()\n\n        def __html__(self) -> Markup:\n            return Markup(\"<span class=user>{0}</span>\").format(self.username)\n\n    user = User(1, \"foo\")\n    result = Markup(\"<p>User: {0:link}\").format(user)\n    expect = Markup('<p>User: <a href=\"/user/1\"><span class=user>foo</span></a>')\n    assert result == expect\n\n\ndef test_formatting_with_objects() -> None:\n    class Stringable:\n        def __str__(self) -> str:\n            return \"строка\"\n\n    assert Markup(\"{s}\").format(s=Stringable()) == Markup(\"строка\")",
+              "truncated": false,
+              "symbol": "test_complex_custom_formatting, test_formatting_with_objects"
+            }
+          ],
+          "request_tokens_estimate": 2648,
+          "model": "openai/gpt-oss-120b",
+          "saved": true,
+          "saved_at": "2026-12-30"
+        }
+      }
+    },
+    {
+      "id": "markup-striptags",
+      "repo_url": "https://github.com/pallets/markupsafe",
+      "question": "How does Markup.striptags remove HTML tags?",
+      "saved": true,
+      "saved_at": "2026-12-30",
+      "model": "openai/gpt-oss-120b",
+      "simple": {
+        "mode": "simple",
+        "ok": true,
+        "status": 200,
+        "error": "",
+        "result": {
+          "owner": "pallets",
+          "repo": "markupsafe",
+          "default_branch": "main",
+          "commit": "4e111271b1494995708a9e878a10829b5e10c7ba",
+          "mode": "simple",
+          "file_count": 47,
+          "chunk_count": 81,
+          "warnings": [
+            "Skipped src/markupsafe/py.typed: empty or missing file size.",
+            "Skipped tests/__init__.py: empty or missing file size.",
+            "Skipped 4 binary files (not indexed): docs/_static/markupsafe-icon.svg, docs/_static/markupsafe-logo.svg, docs/_static/markupsafe-name.svg, uv.lock."
+          ],
+          "indexing": {
+            "source": "prebuilt",
+            "load_seconds": 0.0175,
+            "timings": {
+              "download_seconds": 12.8878,
+              "chunking_seconds": 0.0012,
+              "embedding_seconds": 7.2055,
+              "total_seconds": 20.0945
+            }
+          },
+          "question": "How does Markup.striptags remove HTML tags?",
+          "answer": "The retrieved documentation and changelog indicate that `Markup.striptags` removes markup, normalizes whitespace, and unescapes HTML entities. The changelog also notes that the implementation avoids regular expressions [1].\n\nHowever, the retrieved source excerpt contains only the beginning of the `striptags` method, not its implementation body. Therefore, these chunks do not establish the exact scanning algorithm or the precise order in which tag removal, whitespace normalization, and entity unescaping occur. A more detailed explanation would require retrieving the complete method implementation.",
+          "finish_reason": "stop",
+          "usage": {
+            "prompt_tokens": 1818,
+            "completion_tokens": 310,
+            "total_tokens": 2128
+          },
+          "chunks": [
+            {
+              "label": 1,
+              "path": "CHANGES.rst",
+              "start_line": 81,
+              "end_line": 120,
+              "score": 0.7596034581626085,
+              "text": "-   Fix ``striptags`` not collapsing spaces. :issue:`417`\n\n\nVersion 2.1.4\n-------------\n\nReleased 2024-01-19\n\n-   Don't use regular expressions for ``striptags``, avoiding a performance\n    issue. :pr:`413`\n\n\nVersion 2.1.3\n-------------\n\nReleased 2023-06-02\n\n-   Implement ``format_map``, ``casefold``, ``removeprefix``, and ``removesuffix``\n    methods. :issue:`370`\n-   Fix static typing for basic ``str`` methods on ``Markup``. :issue:`358`\n-   Use ``Self`` for annotating return types. :pr:`379`\n\n\nVersion 2.1.2\n-------------\n\nReleased 2023-01-17\n\n-   Fix ``striptags`` not stripping tags containing newlines.\n    :issue:`310`\n\n\nVersion 2.1.1\n-------------\n\nReleased 2022-03-14\n\n-   Avoid ambiguous regex matches in ``striptags``. :pr:`293`\n\n",
+              "truncated": false,
+              "symbol": ""
+            },
+            {
+              "label": 2,
+              "path": "README.md",
+              "start_line": 1,
+              "end_line": 40,
+              "score": 0.7371491983889537,
+              "text": "<div align=\"center\"><img src=\"https://raw.githubusercontent.com/pallets/markupsafe/refs/heads/stable/docs/_static/markupsafe-name.svg\" alt=\"\" height=\"150\"></div>\n\n# MarkupSafe\n\nMarkupSafe implements a text object that escapes characters so it is\nsafe to use in HTML and XML. Characters that have special meanings are\nreplaced so that they display as the actual characters. This mitigates\ninjection attacks, meaning untrusted user input can safely be displayed\non a page.\n\n\n## Examples\n\n```pycon\n>>> from markupsafe import Markup, escape\n\n>>> # escape replaces special characters and wraps in Markup\n>>> escape(\"<script>alert(document.cookie);</script>\")\nMarkup('&lt;script&gt;alert(document.cookie);&lt;/script&gt;')\n\n>>> # wrap in Markup to mark text \"safe\" and prevent escaping\n>>> Markup(\"<strong>Hello</strong>\")\nMarkup('<strong>hello</strong>')\n\n>>> escape(Markup(\"<strong>Hello</strong>\"))\nMarkup('<strong>hello</strong>')\n\n>>> # Markup is a str subclass\n>>> # methods and operators escape their arguments\n>>> template = Markup(\"Hello <em>{name}</em>\")\n>>> template.format(name='\"World\"')\nMarkup('Hello <em>&#34;World&#34;</em>')\n```\n\n## Donate\n\nThe Pallets organization develops and supports MarkupSafe and other\npopular packages. In order to grow the community of contributors and\nusers, and allow the maintainers to devote more time to the projects,\n[please donate today][].",
+              "truncated": false,
+              "symbol": ""
+            },
+            {
+              "label": 3,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 161,
+              "end_line": 200,
+              "score": 0.7336878359647391,
+              "text": "        else:\n            # a single argument, wrapped with the helper and a tuple\n            value = (_MarkupEscapeHelper(value, self.escape),)\n\n        return self.__class__(super().__mod__(value))\n\n    def __repr__(self, /) -> str:\n        return f\"{self.__class__.__name__}({super().__repr__()})\"\n\n    def join(self, iterable: cabc.Iterable[str | _HasHTML], /) -> te.Self:\n        return self.__class__(super().join(map(self.escape, iterable)))\n\n    def split(  # type: ignore[override]\n        self, /, sep: str | None = None, maxsplit: t.SupportsIndex = -1\n    ) -> list[te.Self]:\n        return [self.__class__(v) for v in super().split(sep, maxsplit)]\n\n    def rsplit(  # type: ignore[override]\n        self, /, sep: str | None = None, maxsplit: t.SupportsIndex = -1\n    ) -> list[te.Self]:\n        return [self.__class__(v) for v in super().rsplit(sep, maxsplit)]\n\n    def splitlines(  # type: ignore[override]\n        self, /, keepends: bool = False\n    ) -> list[te.Self]:\n        return [self.__class__(v) for v in super().splitlines(keepends)]\n\n    def unescape(self, /) -> str:\n        \"\"\"Convert escaped markup back into a text string. This replaces\n        HTML entities with the characters they represent.\n\n        >>> Markup(\"Main &raquo; <em>About</em>\").unescape()\n        'Main » <em>About</em>'\n        \"\"\"\n        from html import unescape\n\n        return unescape(str(self))\n\n    def striptags(self, /) -> str:\n        \"\"\":meth:`unescape` the markup, remove tags, and normalize",
+              "truncated": false,
+              "symbol": ""
+            },
+            {
+              "label": 4,
+              "path": "docs/index.rst",
+              "start_line": 1,
+              "end_line": 40,
+              "score": 0.7155644736445161,
+              "text": ".. currentmodule:: markupsafe\n.. rst-class:: hide-header\n\nMarkupSafe\n==========\n\n.. image:: _static/markupsafe-name.svg\n    :align: center\n    :height: 200px\n\nMarkupSafe escapes characters so text is safe to use in HTML and XML.\nCharacters that have special meanings are replaced so that they display\nas the actual characters. This mitigates injection attacks, meaning\nuntrusted user input can safely be displayed on a page.\n\nThe :func:`escape` function escapes text and returns a :class:`Markup`\nobject. The object won't be escaped anymore, but any text that is used\nwith it will be, ensuring that the result remains safe to use in HTML.\n\n>>> from markupsafe import escape\n>>> hello = escape(\"<em>Hello</em>\")\n>>> hello\nMarkup('&lt;em&gt;Hello&lt;/em&gt;')\n>>> escape(hello)\nMarkup('&lt;em&gt;Hello&lt;/em&gt;')\n>>> hello + \" <strong>World</strong>\"\nMarkup('&lt;em&gt;Hello&lt;/em&gt; &lt;strong&gt;World&lt;/strong&gt;')\n\n\nInstalling\n----------\n\nInstall and update using `pip`_:\n\n.. code-block:: text\n\n    pip install -U MarkupSafe\n\n.. _pip: https://pip.pypa.io/en/stable/quickstart/\n",
+              "truncated": false,
+              "symbol": ""
+            },
+            {
+              "label": 5,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 41,
+              "end_line": 80,
+              "score": 0.7146093145830102,
+              "text": "\n    if hasattr(s, \"__html__\"):\n        return Markup(s.__html__())\n\n    return Markup(_escape_inner(str(s)))\n\n\ndef escape_silent(s: t.Any | None, /) -> Markup:\n    \"\"\"Like :func:`escape` but treats ``None`` as the empty string.\n    Useful with optional values, as otherwise you get the string\n    ``'None'`` when the value is ``None``.\n\n    >>> escape(None)\n    Markup('None')\n    >>> escape_silent(None)\n    Markup('')\n    \"\"\"\n    if s is None:\n        return Markup()\n\n    return escape(s)\n\n\ndef soft_str(s: t.Any, /) -> str:\n    \"\"\"Convert an object to a string if it isn't already. This preserves\n    a :class:`Markup` string rather than converting it back to a basic\n    string, so it will still be marked as safe and won't be escaped\n    again.\n\n    >>> value = escape(\"<User 1>\")\n    >>> value\n    Markup('&lt;User 1&gt;')\n    >>> escape(str(value))\n    Markup('&amp;lt;User 1&amp;gt;')\n    >>> escape(soft_str(value))\n    Markup('&lt;User 1&gt;')\n    \"\"\"\n    if not isinstance(s, str):\n        return str(s)\n",
+              "truncated": false,
+              "symbol": ""
+            }
+          ],
+          "request_tokens_estimate": 3207,
+          "model": "openai/gpt-oss-120b",
+          "saved": true,
+          "saved_at": "2026-12-30"
+        }
+      },
+      "code_aware": {
+        "mode": "code-aware",
+        "ok": true,
+        "status": 200,
+        "error": "",
+        "result": {
+          "owner": "pallets",
+          "repo": "markupsafe",
+          "default_branch": "main",
+          "commit": "4e111271b1494995708a9e878a10829b5e10c7ba",
+          "mode": "code-aware",
+          "file_count": 47,
+          "chunk_count": 100,
+          "warnings": [
+            "Skipped src/markupsafe/py.typed: empty or missing file size.",
+            "Skipped tests/__init__.py: empty or missing file size.",
+            "Skipped 4 binary files (not indexed): docs/_static/markupsafe-icon.svg, docs/_static/markupsafe-logo.svg, docs/_static/markupsafe-name.svg, uv.lock."
+          ],
+          "indexing": {
+            "source": "prebuilt",
+            "load_seconds": 0.0148,
+            "timings": {
+              "download_seconds": 5.9865,
+              "chunking_seconds": 0.0133,
+              "embedding_seconds": 7.7013,
+              "total_seconds": 13.7011
+            }
+          },
+          "question": "How does Markup.striptags remove HTML tags?",
+          "answer": "`Markup.striptags` removes HTML-like tags and comments, normalizes the remaining whitespace, and then unescapes HTML entities. It works as follows:\n\n1. It converts the `Markup` value to a regular string with `value = str(self)`.\n2. It searches for the next `<` character. If the text starts a comment (`<!--`), it searches for the closing `-->`. Otherwise, it searches for the next `>` to finish a tag. The text before each tag or comment is saved in `parts`.\n3. If a tag or comment is not closed, the loop stops. After the loop, any remaining text is appended when at least one complete tag or comment was removed.\n4. If at least one complete tag or comment was removed, it joins the saved parts with any trailing text. It then collapses every run of whitespace into a single space using `\" \".join(value.split())`.\n5. It calls `self.__class__(value).unescape()` to convert HTML entities into their corresponding characters.\n\nAlthough the method temporarily constructs a `Markup` instance to call `unescape()`, `unescape()` returns a regular Python `str`. Therefore, `striptags` returns a string, as its `-> str` return annotation indicates [1]. The changelog notes that this implementation avoids regular expressions [2].",
+          "finish_reason": "stop",
+          "usage": {
+            "prompt_tokens": 1600,
+            "completion_tokens": 438,
+            "total_tokens": 2038
+          },
+          "chunks": [
+            {
+              "label": 1,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 199,
+              "end_line": 238,
+              "score": 0.8593533924221127,
+              "text": "    def striptags(self, /) -> str:\n        \"\"\":meth:`unescape` the markup, remove tags, and normalize\n        whitespace to single spaces.\n\n        >>> Markup(\"Main &raquo;\\t<em>About</em>\").striptags()\n        'Main » About'\n        \"\"\"\n        value = str(self)\n        parts = []\n        pos = 0\n\n        while (start := value.find(\"<\", pos)) != -1:\n            if value.startswith(\"<!--\", start):\n                # comment\n                if (end := value.find(\"-->\", start + 4)) == -1:\n                    # unclosed\n                    break\n\n                end += 3\n            else:\n                # tag\n                if (end := value.find(\">\", start)) == -1:\n                    # unclosed\n                    break\n\n                end += 1\n\n            parts.append(value[pos:start])\n            pos = end\n\n        # found at least one tag, combine parts\n        if pos > 0:\n            # any trailing data after the last closed tag\n            parts.append(value[pos:])\n            value = \"\".join(parts)\n\n        # collapse spaces\n        value = \" \".join(value.split())\n        # unescape the processed value using the current class\n        return self.__class__(value).unescape()",
+              "truncated": false,
+              "symbol": "Markup.striptags"
+            },
+            {
+              "label": 2,
+              "path": "CHANGES.rst",
+              "start_line": 81,
+              "end_line": 120,
+              "score": 0.7596034581626085,
+              "text": "-   Fix ``striptags`` not collapsing spaces. :issue:`417`\n\n\nVersion 2.1.4\n-------------\n\nReleased 2024-01-19\n\n-   Don't use regular expressions for ``striptags``, avoiding a performance\n    issue. :pr:`413`\n\n\nVersion 2.1.3\n-------------\n\nReleased 2023-06-02\n\n-   Implement ``format_map``, ``casefold``, ``removeprefix``, and ``removesuffix``\n    methods. :issue:`370`\n-   Fix static typing for basic ``str`` methods on ``Markup``. :issue:`358`\n-   Use ``Self`` for annotating return types. :pr:`379`\n\n\nVersion 2.1.2\n-------------\n\nReleased 2023-01-17\n\n-   Fix ``striptags`` not stripping tags containing newlines.\n    :issue:`310`\n\n\nVersion 2.1.1\n-------------\n\nReleased 2022-03-14\n\n-   Avoid ambiguous regex matches in ``striptags``. :pr:`293`\n\n",
+              "truncated": false,
+              "symbol": ""
+            },
+            {
+              "label": 3,
+              "path": "README.md",
+              "start_line": 1,
+              "end_line": 40,
+              "score": 0.7371491983889537,
+              "text": "<div align=\"center\"><img src=\"https://raw.githubusercontent.com/pallets/markupsafe/refs/heads/stable/docs/_static/markupsafe-name.svg\" alt=\"\" height=\"150\"></div>\n\n# MarkupSafe\n\nMarkupSafe implements a text object that escapes characters so it is\nsafe to use in HTML and XML. Characters that have special meanings are\nreplaced so that they display as the actual characters. This mitigates\ninjection attacks, meaning untrusted user input can safely be displayed\non a page.\n\n\n## Examples\n\n```pycon\n>>> from markupsafe import Markup, escape\n\n>>> # escape replaces special characters and wraps in Markup\n>>> escape(\"<script>alert(document.cookie);</script>\")\nMarkup('&lt;script&gt;alert(document.cookie);&lt;/script&gt;')\n\n>>> # wrap in Markup to mark text \"safe\" and prevent escaping\n>>> Markup(\"<strong>Hello</strong>\")\nMarkup('<strong>hello</strong>')\n\n>>> escape(Markup(\"<strong>Hello</strong>\"))\nMarkup('<strong>hello</strong>')\n\n>>> # Markup is a str subclass\n>>> # methods and operators escape their arguments\n>>> template = Markup(\"Hello <em>{name}</em>\")\n>>> template.format(name='\"World\"')\nMarkup('Hello <em>&#34;World&#34;</em>')\n```\n\n## Donate\n\nThe Pallets organization develops and supports MarkupSafe and other\npopular packages. In order to grow the community of contributors and\nusers, and allow the maintainers to devote more time to the projects,\n[please donate today][].",
+              "truncated": false,
+              "symbol": ""
+            },
+            {
+              "label": 4,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 178,
+              "end_line": 197,
+              "score": 0.7347312021211724,
+              "text": "    def rsplit(  # type: ignore[override]\n        self, /, sep: str | None = None, maxsplit: t.SupportsIndex = -1\n    ) -> list[te.Self]:\n        return [self.__class__(v) for v in super().rsplit(sep, maxsplit)]\n\n    def splitlines(  # type: ignore[override]\n        self, /, keepends: bool = False\n    ) -> list[te.Self]:\n        return [self.__class__(v) for v in super().splitlines(keepends)]\n\n    def unescape(self, /) -> str:\n        \"\"\"Convert escaped markup back into a text string. This replaces\n        HTML entities with the characters they represent.\n\n        >>> Markup(\"Main &raquo; <em>About</em>\").unescape()\n        'Main » <em>About</em>'\n        \"\"\"\n        from html import unescape\n\n        return unescape(str(self))",
+              "truncated": false,
+              "symbol": "Markup.rsplit, Markup.splitlines, Markup.unescape"
+            },
+            {
+              "label": 5,
+              "path": "docs/index.rst",
+              "start_line": 1,
+              "end_line": 40,
+              "score": 0.7155644736445161,
+              "text": ".. currentmodule:: markupsafe\n.. rst-class:: hide-header\n\nMarkupSafe\n==========\n\n.. image:: _static/markupsafe-name.svg\n    :align: center\n    :height: 200px\n\nMarkupSafe escapes characters so text is safe to use in HTML and XML.\nCharacters that have special meanings are replaced so that they display\nas the actual characters. This mitigates injection attacks, meaning\nuntrusted user input can safely be displayed on a page.\n\nThe :func:`escape` function escapes text and returns a :class:`Markup`\nobject. The object won't be escaped anymore, but any text that is used\nwith it will be, ensuring that the result remains safe to use in HTML.\n\n>>> from markupsafe import escape\n>>> hello = escape(\"<em>Hello</em>\")\n>>> hello\nMarkup('&lt;em&gt;Hello&lt;/em&gt;')\n>>> escape(hello)\nMarkup('&lt;em&gt;Hello&lt;/em&gt;')\n>>> hello + \" <strong>World</strong>\"\nMarkup('&lt;em&gt;Hello&lt;/em&gt; &lt;strong&gt;World&lt;/strong&gt;')\n\n\nInstalling\n----------\n\nInstall and update using `pip`_:\n\n.. code-block:: text\n\n    pip install -U MarkupSafe\n\n.. _pip: https://pip.pypa.io/en/stable/quickstart/\n",
+              "truncated": false,
+              "symbol": ""
+            }
+          ],
+          "request_tokens_estimate": 3013,
+          "model": "openai/gpt-oss-120b",
+          "saved": true,
+          "saved_at": "2026-12-30"
+        }
+      }
+    },
+    {
+      "id": "escape-and-escape-silent",
+      "repo_url": "https://github.com/pallets/markupsafe",
+      "question": "How does escape work, and when does escape_silent return an empty string?",
+      "saved": true,
+      "saved_at": "2026-12-30",
+      "model": "openai/gpt-oss-120b",
+      "simple": {
+        "mode": "simple",
+        "ok": true,
+        "status": 200,
+        "error": "",
+        "result": {
+          "owner": "pallets",
+          "repo": "markupsafe",
+          "default_branch": "main",
+          "commit": "4e111271b1494995708a9e878a10829b5e10c7ba",
+          "mode": "simple",
+          "file_count": 47,
+          "chunk_count": 81,
+          "warnings": [
+            "Skipped src/markupsafe/py.typed: empty or missing file size.",
+            "Skipped tests/__init__.py: empty or missing file size.",
+            "Skipped 4 binary files (not indexed): docs/_static/markupsafe-icon.svg, docs/_static/markupsafe-logo.svg, docs/_static/markupsafe-name.svg, uv.lock."
+          ],
+          "indexing": {
+            "source": "memory",
+            "load_seconds": 0.0005,
+            "timings": {
+              "download_seconds": 12.8878,
+              "chunking_seconds": 0.0012,
+              "embedding_seconds": 7.2055,
+              "total_seconds": 20.0945
+            }
+          },
+          "question": "How does escape work, and when does escape_silent return an empty string?",
+          "answer": "**How `escape` works**\n\nThe retrieved source excerpt shows two branches of `escape`:\n\n- If the object defines `__html__()`, MarkupSafe calls that method and wraps its return value in `Markup`, treating it as already-safe HTML.\n- Otherwise, it converts the object to a string with `str(s)`, passes that text to `_escape_inner`, and wraps the escaped result in `Markup` [1].\n\nThe retrieved Python fallback for `_escape_inner` replaces `&`, `>`, `<`, `'`, and `\\\"` with `&amp;`, `&gt;`, `&lt;`, `&#39;`, and `&#34;` [4]. The displayed `escape` excerpt begins partway through the function, so it does not show whether an earlier fast path handles exact plain strings separately.\n\n**When `escape_silent` returns an empty value**\n\n`escape_silent` specifically handles `None` by returning `Markup()`, which represents an empty string. For every other input, it calls `escape(s)` [1]. `None` is therefore the special case this function treats as empty, but it is not the only possible input that can produce an empty result: an empty string also escapes to an empty `Markup` value.",
+          "finish_reason": "stop",
+          "usage": {
+            "prompt_tokens": 1363,
+            "completion_tokens": 557,
+            "total_tokens": 1920
+          },
+          "chunks": [
+            {
+              "label": 1,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 41,
+              "end_line": 80,
+              "score": 0.8213963446277485,
+              "text": "\n    if hasattr(s, \"__html__\"):\n        return Markup(s.__html__())\n\n    return Markup(_escape_inner(str(s)))\n\n\ndef escape_silent(s: t.Any | None, /) -> Markup:\n    \"\"\"Like :func:`escape` but treats ``None`` as the empty string.\n    Useful with optional values, as otherwise you get the string\n    ``'None'`` when the value is ``None``.\n\n    >>> escape(None)\n    Markup('None')\n    >>> escape_silent(None)\n    Markup('')\n    \"\"\"\n    if s is None:\n        return Markup()\n\n    return escape(s)\n\n\ndef soft_str(s: t.Any, /) -> str:\n    \"\"\"Convert an object to a string if it isn't already. This preserves\n    a :class:`Markup` string rather than converting it back to a basic\n    string, so it will still be marked as safe and won't be escaped\n    again.\n\n    >>> value = escape(\"<User 1>\")\n    >>> value\n    Markup('&lt;User 1&gt;')\n    >>> escape(str(value))\n    Markup('&amp;lt;User 1&amp;gt;')\n    >>> escape(soft_str(value))\n    Markup('&lt;User 1&gt;')\n    \"\"\"\n    if not isinstance(s, str):\n        return str(s)\n",
+              "truncated": false,
+              "symbol": ""
+            },
+            {
+              "label": 2,
+              "path": "src/markupsafe/_speedups.pyi",
+              "start_line": 1,
+              "end_line": 1,
+              "score": 0.7519056651076961,
+              "text": "def _escape_inner(s: str, /) -> str: ...",
+              "truncated": false,
+              "symbol": ""
+            },
+            {
+              "label": 3,
+              "path": "src/markupsafe/_speedups.c",
+              "start_line": 1,
+              "end_line": 40,
+              "score": 0.747596882424044,
+              "text": "#include <Python.h>\n\n#define GET_DELTA(inp, inp_end, delta) \\\n\twhile (inp < inp_end) { \\\n\t\tswitch (*inp++) { \\\n\t\tcase '\"': \\\n\t\tcase '\\'': \\\n\t\tcase '&': \\\n\t\t\tdelta += 4; \\\n\t\t\tbreak; \\\n\t\tcase '<': \\\n\t\tcase '>': \\\n\t\t\tdelta += 3; \\\n\t\t\tbreak; \\\n\t\t} \\\n\t}\n\n#define DO_ESCAPE(inp, inp_end, outp) \\\n\t{ \\\n\t\tPy_ssize_t ncopy = 0; \\\n\t\twhile (inp < inp_end) { \\\n\t\t\tswitch (*inp) { \\\n\t\t\tcase '\"': \\\n\t\t\t\tmemcpy(outp, inp-ncopy, sizeof(*outp)*ncopy); \\\n\t\t\t\toutp += ncopy; ncopy = 0; \\\n\t\t\t\t*outp++ = '&'; \\\n\t\t\t\t*outp++ = '#'; \\\n\t\t\t\t*outp++ = '3'; \\\n\t\t\t\t*outp++ = '4'; \\\n\t\t\t\t*outp++ = ';'; \\\n\t\t\t\tbreak; \\\n\t\t\tcase '\\'': \\\n\t\t\t\tmemcpy(outp, inp-ncopy, sizeof(*outp)*ncopy); \\\n\t\t\t\toutp += ncopy; ncopy = 0; \\\n\t\t\t\t*outp++ = '&'; \\\n\t\t\t\t*outp++ = '#'; \\\n\t\t\t\t*outp++ = '3'; \\\n\t\t\t\t*outp++ = '9'; \\\n\t\t\t\t*outp++ = ';'; \\\n\t\t\t\tbreak; \\",
+              "truncated": false,
+              "symbol": ""
+            },
+            {
+              "label": 4,
+              "path": "src/markupsafe/_native.py",
+              "start_line": 1,
+              "end_line": 8,
+              "score": 0.7393190605153744,
+              "text": "def _escape_inner(s: str, /) -> str:\n    return (\n        s.replace(\"&\", \"&amp;\")\n        .replace(\">\", \"&gt;\")\n        .replace(\"<\", \"&lt;\")\n        .replace(\"'\", \"&#39;\")\n        .replace('\"', \"&#34;\")\n    )",
+              "truncated": false,
+              "symbol": ""
+            },
+            {
+              "label": 5,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 241,
+              "end_line": 280,
+              "score": 0.7385630050282206,
+              "text": "    def escape(cls, s: t.Any, /) -> te.Self:\n        \"\"\"Escape a string. Calls :func:`escape` and ensures that for\n        subclasses the correct type is returned.\n        \"\"\"\n        rv = escape(s)\n\n        if rv.__class__ is not cls:\n            return cls(rv)\n\n        return rv\n\n    def __getitem__(self, key: t.SupportsIndex | slice, /) -> te.Self:\n        return self.__class__(super().__getitem__(key))\n\n    def capitalize(self, /) -> te.Self:\n        return self.__class__(super().capitalize())\n\n    def title(self, /) -> te.Self:\n        return self.__class__(super().title())\n\n    def lower(self, /) -> te.Self:\n        return self.__class__(super().lower())\n\n    def upper(self, /) -> te.Self:\n        return self.__class__(super().upper())\n\n    def replace(self, old: str, new: str, count: t.SupportsIndex = -1, /) -> te.Self:\n        return self.__class__(super().replace(old, self.escape(new), count))\n\n    def ljust(self, width: t.SupportsIndex, fillchar: str = \" \", /) -> te.Self:\n        return self.__class__(super().ljust(width, self.escape(fillchar)))\n\n    def rjust(self, width: t.SupportsIndex, fillchar: str = \" \", /) -> te.Self:\n        return self.__class__(super().rjust(width, self.escape(fillchar)))\n\n    def lstrip(self, chars: str | None = None, /) -> te.Self:\n        return self.__class__(super().lstrip(chars))\n\n    def rstrip(self, chars: str | None = None, /) -> te.Self:\n        return self.__class__(super().rstrip(chars))",
+              "truncated": false,
+              "symbol": ""
+            }
+          ],
+          "request_tokens_estimate": 2496,
+          "model": "openai/gpt-oss-120b",
+          "saved": true,
+          "saved_at": "2026-12-30"
+        }
+      },
+      "code_aware": {
+        "mode": "code-aware",
+        "ok": true,
+        "status": 200,
+        "error": "",
+        "result": {
+          "owner": "pallets",
+          "repo": "markupsafe",
+          "default_branch": "main",
+          "commit": "4e111271b1494995708a9e878a10829b5e10c7ba",
+          "mode": "code-aware",
+          "file_count": 47,
+          "chunk_count": 100,
+          "warnings": [
+            "Skipped src/markupsafe/py.typed: empty or missing file size.",
+            "Skipped tests/__init__.py: empty or missing file size.",
+            "Skipped 4 binary files (not indexed): docs/_static/markupsafe-icon.svg, docs/_static/markupsafe-logo.svg, docs/_static/markupsafe-name.svg, uv.lock."
+          ],
+          "indexing": {
+            "source": "prebuilt",
+            "load_seconds": 0.0179,
+            "timings": {
+              "download_seconds": 5.9865,
+              "chunking_seconds": 0.0133,
+              "embedding_seconds": 7.7013,
+              "total_seconds": 13.7011
+            }
+          },
+          "question": "How does escape work, and when does escape_silent return an empty string?",
+          "answer": "**How `escape` works**\n\nThe retrieved chunks show the lower-level escaping behavior: `_escape_inner` replaces `&`, `>`, `<`, `'`, and `\\\"` with `&amp;`, `&gt;`, `&lt;`, `&#39;`, and `&#34;` [5]. The tests also show that `escape` returns a `Markup` instance for ordinary strings and for an object that defines `__html__` [2].\n\nHowever, the retrieved Code-aware chunks do not include the body of the top-level `escape` function. They therefore do not establish its complete dispatch order or show exactly when it calls `__html__` versus `_escape_inner`. The available chunks support the escaping behavior, but a complete explanation of that dispatch would require retrieving the `escape` implementation itself.\n\n**When `escape_silent` returns an empty value**\n\n`escape_silent` has a special case for `None`: it returns `Markup()`, an empty `Markup` value. For any other input, it delegates to `escape(s)` [1]. The tests verify this `None` case and show that a non-empty string is escaped normally [2]. An empty string can also produce an empty `Markup` result, so `None` is the special case handled by `escape_silent`, not the only input that can result in an empty value.",
+          "finish_reason": "stop",
+          "usage": {
+            "prompt_tokens": 1210,
+            "completion_tokens": 828,
+            "total_tokens": 2038
+          },
+          "chunks": [
+            {
+              "label": 1,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 48,
+              "end_line": 81,
+              "score": 0.8422940785228056,
+              "text": "def escape_silent(s: t.Any | None, /) -> Markup:\n    \"\"\"Like :func:`escape` but treats ``None`` as the empty string.\n    Useful with optional values, as otherwise you get the string\n    ``'None'`` when the value is ``None``.\n\n    >>> escape(None)\n    Markup('None')\n    >>> escape_silent(None)\n    Markup('')\n    \"\"\"\n    if s is None:\n        return Markup()\n\n    return escape(s)\n\n\ndef soft_str(s: t.Any, /) -> str:\n    \"\"\"Convert an object to a string if it isn't already. This preserves\n    a :class:`Markup` string rather than converting it back to a basic\n    string, so it will still be marked as safe and won't be escaped\n    again.\n\n    >>> value = escape(\"<User 1>\")\n    >>> value\n    Markup('&lt;User 1&gt;')\n    >>> escape(str(value))\n    Markup('&amp;lt;User 1&amp;gt;')\n    >>> escape(soft_str(value))\n    Markup('&lt;User 1&gt;')\n    \"\"\"\n    if not isinstance(s, str):\n        return str(s)\n\n    return s",
+              "truncated": false,
+              "symbol": "escape_silent, soft_str"
+            },
+            {
+              "label": 2,
+              "path": "tests/test_markupsafe.py",
+              "start_line": 177,
+              "end_line": 208,
+              "score": 0.7969800144394897,
+              "text": "def test_escape_silent() -> None:\n    assert escape_silent(None) == Markup()\n    assert escape(None) == Markup(None)\n    assert escape_silent(\"<foo>\") == Markup(\"&lt;foo&gt;\")\n\n\ndef test_splitting() -> None:\n    expect = [Markup(\"a\"), Markup(\"b\")]\n    assert Markup(\"a b\").split() == expect\n    assert Markup(\"a b\").rsplit() == expect\n    assert Markup(\"a\\nb\").splitlines() == expect\n\n\ndef test_mul() -> None:\n    assert Markup(\"a\") * 3 == Markup(\"aaa\")\n\n\ndef test_escape_return_type() -> None:\n    assert isinstance(escape(\"a\"), Markup)\n    assert isinstance(escape(Markup(\"a\")), Markup)\n\n    class Foo:\n        def __html__(self) -> str:\n            return \"<strong>Foo</strong>\"\n\n    assert isinstance(escape(Foo()), Markup)\n\n\ndef test_soft_str() -> None:\n    assert type(soft_str(\"\")) is str  # noqa: E721\n    assert type(soft_str(Markup())) is Markup  # noqa: E721\n    assert type(soft_str(15)) is str  # noqa: E721",
+              "truncated": false,
+              "symbol": "test_escape_silent, test_splitting, test_mul, test_escape_return_type, test_soft_str"
+            },
+            {
+              "label": 3,
+              "path": "src/markupsafe/_speedups.pyi",
+              "start_line": 1,
+              "end_line": 1,
+              "score": 0.7519056651076961,
+              "text": "def _escape_inner(s: str, /) -> str: ...",
+              "truncated": false,
+              "symbol": "_escape_inner"
+            },
+            {
+              "label": 4,
+              "path": "src/markupsafe/_speedups.c",
+              "start_line": 1,
+              "end_line": 40,
+              "score": 0.747596882424044,
+              "text": "#include <Python.h>\n\n#define GET_DELTA(inp, inp_end, delta) \\\n\twhile (inp < inp_end) { \\\n\t\tswitch (*inp++) { \\\n\t\tcase '\"': \\\n\t\tcase '\\'': \\\n\t\tcase '&': \\\n\t\t\tdelta += 4; \\\n\t\t\tbreak; \\\n\t\tcase '<': \\\n\t\tcase '>': \\\n\t\t\tdelta += 3; \\\n\t\t\tbreak; \\\n\t\t} \\\n\t}\n\n#define DO_ESCAPE(inp, inp_end, outp) \\\n\t{ \\\n\t\tPy_ssize_t ncopy = 0; \\\n\t\twhile (inp < inp_end) { \\\n\t\t\tswitch (*inp) { \\\n\t\t\tcase '\"': \\\n\t\t\t\tmemcpy(outp, inp-ncopy, sizeof(*outp)*ncopy); \\\n\t\t\t\toutp += ncopy; ncopy = 0; \\\n\t\t\t\t*outp++ = '&'; \\\n\t\t\t\t*outp++ = '#'; \\\n\t\t\t\t*outp++ = '3'; \\\n\t\t\t\t*outp++ = '4'; \\\n\t\t\t\t*outp++ = ';'; \\\n\t\t\t\tbreak; \\\n\t\t\tcase '\\'': \\\n\t\t\t\tmemcpy(outp, inp-ncopy, sizeof(*outp)*ncopy); \\\n\t\t\t\toutp += ncopy; ncopy = 0; \\\n\t\t\t\t*outp++ = '&'; \\\n\t\t\t\t*outp++ = '#'; \\\n\t\t\t\t*outp++ = '3'; \\\n\t\t\t\t*outp++ = '9'; \\\n\t\t\t\t*outp++ = ';'; \\\n\t\t\t\tbreak; \\",
+              "truncated": false,
+              "symbol": ""
+            },
+            {
+              "label": 5,
+              "path": "src/markupsafe/_native.py",
+              "start_line": 1,
+              "end_line": 8,
+              "score": 0.7393190605153744,
+              "text": "def _escape_inner(s: str, /) -> str:\n    return (\n        s.replace(\"&\", \"&amp;\")\n        .replace(\">\", \"&gt;\")\n        .replace(\"<\", \"&lt;\")\n        .replace(\"'\", \"&#39;\")\n        .replace('\"', \"&#34;\")\n    )",
+              "truncated": false,
+              "symbol": "_escape_inner"
+            }
+          ],
+          "request_tokens_estimate": 2282,
+          "model": "openai/gpt-oss-120b",
+          "saved": true,
+          "saved_at": "2026-12-30"
+        }
+      }
+    }
+  ]
+}

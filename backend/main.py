@@ -11,7 +11,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from .answer import answer_repo, stream_answer_events
+from .answer import (
+    answer_repo,
+    compare_repo,
+    load_saved_comparisons,
+    stream_answer_events,
+    stream_compare_events,
+)
 from .repo import MAX_URL_LENGTH, RepoError, list_repo_files
 from .search import (
     MAX_QUESTION_LENGTH,
@@ -52,6 +58,12 @@ class SearchRequest(BaseModel):
     question: str = Field(min_length=1, max_length=MAX_QUESTION_LENGTH)
     top_k: int = Field(default=TOP_K_DEFAULT, ge=1, le=TOP_K_MAX)
     mode: Literal["simple", "code-aware"] = "simple"
+
+
+class CompareRequest(BaseModel):
+    repo_url: str = Field(min_length=1, max_length=MAX_URL_LENGTH)
+    question: str = Field(min_length=1, max_length=MAX_QUESTION_LENGTH)
+    top_k: int = Field(default=TOP_K_DEFAULT, ge=1, le=TOP_K_MAX)
 
 
 class SearchResult(BaseModel):
@@ -113,6 +125,35 @@ class AnswerResponse(BaseModel):
     usage: TokenUsage
     chunks: list[AnswerChunk]
     request_tokens_estimate: int
+    model: str = ""
+    saved: bool = False
+    saved_at: str = ""
+
+
+class CompareSide(BaseModel):
+    mode: str
+    ok: bool
+    status: int = 200
+    error: str = ""
+    result: AnswerResponse | None = None
+
+
+class CompareResponse(BaseModel):
+    question: str
+    saved: bool = False
+    saved_at: str = ""
+    model: str = ""
+    simple: CompareSide
+    code_aware: CompareSide
+
+
+class SavedCompareEntry(CompareResponse):
+    id: str = ""
+    repo_url: str = ""
+
+
+class SavedCompareList(BaseModel):
+    demos: list[SavedCompareEntry]
 
 
 @app.get("/health")
@@ -176,3 +217,38 @@ def repo_answer_stream(payload: SearchRequest) -> StreamingResponse:
             "X-Accel-Buffering": "no",
         },
     )
+
+
+@app.post("/api/repo/compare", response_model=CompareResponse)
+def repo_compare(payload: CompareRequest) -> dict:
+    try:
+        return compare_repo(
+            payload.repo_url,
+            payload.question,
+            top_k=payload.top_k,
+        )
+    except RepoError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+
+
+@app.post("/api/repo/compare/stream")
+def repo_compare_stream(payload: CompareRequest) -> StreamingResponse:
+    events = stream_compare_events(
+        payload.repo_url,
+        payload.question,
+        top_k=payload.top_k,
+        compare_fn=compare_repo,
+    )
+    return StreamingResponse(
+        _ndjson(events),
+        media_type="application/x-ndjson",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+@app.get("/api/repo/compare/demos", response_model=SavedCompareList)
+def repo_compare_demos() -> dict:
+    return {"demos": load_saved_comparisons()}

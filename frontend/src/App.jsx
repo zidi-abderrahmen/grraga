@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 const API_BASE_URL = __API_BASE_URL__.replace(/\/+$/, "");
 
@@ -52,14 +52,146 @@ function formatIndexing(indexing, commit) {
   )}s (${phases}${shortCommit}).`;
 }
 
+function modeLabel(mode) {
+  return mode === "code-aware" ? "Code-aware" : "Simple";
+}
+
+function sideResult(side) {
+  return side?.ok && side.result ? side.result : null;
+}
+
+function primaryResult(comparison) {
+  return sideResult(comparison?.simple) || sideResult(comparison?.code_aware);
+}
+
+function CompareColumn({ title, side }) {
+  const result = sideResult(side);
+  return (
+    <section className="compare-column" aria-label={`${title} result`}>
+      <h2>{title}</h2>
+      {!side?.ok || !result ? (
+        <p role="alert" className="side-error">
+          {errorMessage(side?.error, side?.status)}
+        </p>
+      ) : (
+        <>
+          <p className="side-meta">
+            Mode: {modeLabel(side.mode)}
+            {result.model ? ` · Model: ${result.model}` : ""}
+          </p>
+
+          {result.warnings?.length > 0 && (
+            <section role="alert" aria-label={`${title} warnings`}>
+              <h3>Warnings</h3>
+              <ul>
+                {result.warnings.map((warning, index) => (
+                  <li key={index}>{warning}</li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          <section>
+            <h3>Answer</h3>
+            <pre>{result.answer}</pre>
+            {result.usage && (
+              <p className="tokens">
+                Tokens: prompt {result.usage.prompt_tokens}, completion{" "}
+                {result.usage.completion_tokens}, total{" "}
+                {result.usage.total_tokens}
+                {result.finish_reason ? ` (finish: ${result.finish_reason})` : ""}
+                {typeof result.request_tokens_estimate === "number"
+                  ? ` · request estimate ${result.request_tokens_estimate}`
+                  : ""}
+              </p>
+            )}
+          </section>
+
+          <section>
+            <h3>Retrieved chunks ({result.chunks.length})</h3>
+            {result.chunks.length === 0 ? (
+              <p>No chunks were sent to the model.</p>
+            ) : (
+              <ol>
+                {result.chunks.map((chunk) => (
+                  <li key={`${chunk.label}-${chunk.path}-${chunk.start_line}`}>
+                    <h4>
+                      [{chunk.label}] {chunk.path}:{chunk.start_line}-
+                      {chunk.end_line}
+                      {chunk.symbol ? ` — ${chunk.symbol}` : " — (no symbol)"}{" "}
+                      (score {chunk.score.toFixed(3)}
+                      {chunk.truncated ? ", truncated" : ""})
+                    </h4>
+                    <pre>{chunk.text}</pre>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
+        </>
+      )}
+    </section>
+  );
+}
+
+function CompareResult({ comparison }) {
+  const primary = primaryResult(comparison);
+  return (
+    <section className="comparison">
+      {comparison.saved && (
+        <p className="saved-badge" role="status">
+          Saved result · date {comparison.saved_at} · model {comparison.model}.
+          Loaded without calling Groq.
+        </p>
+      )}
+
+      {primary && (
+        <h2>
+          {primary.owner}/{primary.repo} ({primary.file_count} files,{" "}
+          {primary.chunk_count} chunks, branch: {primary.default_branch})
+        </h2>
+      )}
+      {primary && <p>{formatIndexing(primary.indexing, primary.commit)}</p>}
+      <p className="compare-question">
+        <strong>Question:</strong> {comparison.question}
+      </p>
+
+      <div className="compare-grid">
+        <CompareColumn title="Simple" side={comparison.simple} />
+        <CompareColumn title="Code-aware" side={comparison.code_aware} />
+      </div>
+    </section>
+  );
+}
+
 export default function App() {
   const [repoUrl, setRepoUrl] = useState("");
   const [question, setQuestion] = useState("");
-  const [mode, setMode] = useState("code-aware");
   const [result, setResult] = useState(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [progress, setProgress] = useState(null);
+  const [savedDemos, setSavedDemos] = useState([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadSavedDemos() {
+      try {
+        const response = await fetch(`${API_BASE_URL}/api/repo/compare/demos`);
+        if (!response.ok) return;
+        const data = await response.json();
+        if (!cancelled && Array.isArray(data?.demos)) {
+          setSavedDemos(data.demos);
+        }
+      } catch {
+        // Saved demos are optional; live comparisons still work.
+      }
+    }
+    loadSavedDemos();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -78,10 +210,10 @@ export default function App() {
 
     setLoading(true);
     try {
-      const response = await fetch(`${API_BASE_URL}/api/repo/answer/stream`, {
+      const response = await fetch(`${API_BASE_URL}/api/repo/compare/stream`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ repo_url: repoUrl, question, top_k: 5, mode }),
+        body: JSON.stringify({ repo_url: repoUrl, question, top_k: 5 }),
       });
 
       if (!response.ok) {
@@ -137,6 +269,14 @@ export default function App() {
     }
   }
 
+  function loadSavedDemo(demo) {
+    setError("");
+    setProgress(null);
+    setResult(demo);
+    setRepoUrl(demo.repo_url || "https://github.com/pallets/markupsafe");
+    setQuestion(demo.question);
+  }
+
   return (
     <main>
       <h1>GitHub Repository RAG Assistant</h1>
@@ -165,20 +305,7 @@ export default function App() {
           />
         </div>
 
-        <div>
-          <label htmlFor="chunking-mode">Chunking</label>
-          <select
-            id="chunking-mode"
-            value={mode}
-            onChange={(event) => setMode(event.target.value)}
-            disabled={loading}
-          >
-            <option value="simple">Simple</option>
-            <option value="code-aware">Code-aware</option>
-          </select>
-        </div>
-
-        <div>
+        <div className="demo-buttons">
           {DEMOS.map((demo) => (
             <button
               type="button"
@@ -192,13 +319,41 @@ export default function App() {
         </div>
 
         <button type="submit" disabled={loading}>
-          {loading ? "Indexing and answering..." : "Ask"}
+          {loading ? "Comparing Simple and Code-aware..." : "Compare answers"}
         </button>
       </form>
 
+      {savedDemos.length > 0 && (
+        <section className="saved-demos">
+          <h2>Saved markupsafe comparisons</h2>
+          <p className="hint">
+            Loads saved results without calling Groq. Simple and Code-aware
+            answers are shown side by side.
+          </p>
+          <div className="saved-buttons">
+            {savedDemos.map((demo) => (
+              <button
+                type="button"
+                key={demo.id || demo.question}
+                onClick={() => loadSavedDemo(demo)}
+                disabled={loading}
+              >
+                <span>{demo.question}</span>
+                <small>
+                  Saved {demo.saved_at} · {demo.model}
+                </small>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
       {loading && progress && (
         <div role="status" aria-live="polite">
-          <p>{progress.message}</p>
+          <p>
+            {progress.mode ? `${modeLabel(progress.mode)}: ` : ""}
+            {progress.message}
+          </p>
           {typeof progress.current === "number" &&
             typeof progress.total === "number" &&
             progress.total > 0 && (
@@ -209,62 +364,7 @@ export default function App() {
 
       {error && <p role="alert">{error}</p>}
 
-      {result && (
-        <section>
-          <h2>
-            {result.owner}/{result.repo} ({result.file_count} files,{" "}
-            {result.chunk_count} chunks, branch: {result.default_branch})
-          </h2>
-
-          <p>{formatIndexing(result.indexing, result.commit)}</p>
-
-          {result.warnings?.length > 0 && (
-            <section role="alert" aria-label="Index warnings">
-              <h3>Warnings</h3>
-              <ul>
-                {result.warnings.map((warning, index) => (
-                  <li key={index}>{warning}</li>
-                ))}
-              </ul>
-            </section>
-          )}
-
-          <section>
-            <h2>Answer</h2>
-            <pre>{result.answer}</pre>
-            {result.usage && (
-              <p>
-                Tokens: prompt {result.usage.prompt_tokens}, completion{" "}
-                {result.usage.completion_tokens}, total{" "}
-                {result.usage.total_tokens}
-                {result.finish_reason ? ` (finish: ${result.finish_reason})` : ""}
-              </p>
-            )}
-          </section>
-
-          <section>
-            <h2>Chunks used ({result.chunks.length})</h2>
-            {result.chunks.length === 0 ? (
-              <p>No chunks were sent to the model.</p>
-            ) : (
-              <ol>
-                {result.chunks.map((chunk) => (
-                  <li key={`${chunk.label}-${chunk.path}-${chunk.start_line}`}>
-                    <h3>
-                      [{chunk.label}] {chunk.path}:{chunk.start_line}-
-                      {chunk.end_line}
-                      {chunk.symbol ? ` — ${chunk.symbol}` : ""} (score{" "}
-                      {chunk.score.toFixed(3)}
-                      {chunk.truncated ? ", truncated" : ""})
-                    </h3>
-                    <pre>{chunk.text}</pre>
-                  </li>
-                ))}
-              </ol>
-            )}
-          </section>
-        </section>
-      )}
+      {result && <CompareResult comparison={result} />}
     </main>
   );
 }

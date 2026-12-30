@@ -95,6 +95,11 @@ def get_groq_settings() -> tuple[str, str]:
     return api_key, model
 
 
+def get_configured_model() -> str:
+    _load_dotenv()
+    return os.environ.get("GROQ_MODEL", "").strip()
+
+
 def estimate_tokens(text: str) -> int:
     # Conservative approximation (about 3 chars per token for mixed code/English).
     return max(1, (len(text) + 2) // 3)
