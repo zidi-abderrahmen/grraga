@@ -1,6 +1,11 @@
-import { ComparisonColumn } from "./ComparisonColumn.js";
+import { useMemo } from "react";
 import { formatIndexing, primaryResult } from "../utils/comparisonFormatters.js";
+import { mergeSources } from "../utils/mergeSources.js";
 import type { Comparison } from "../types.js";
+import { AnswerComparison } from "./AnswerComparison.js";
+import { ChunkInspector } from "./ChunkInspector.js";
+import { MergedSourceList } from "./MergedSourceList.js";
+import { AlertIcon } from "./icons.js";
 
 type Props = {
   comparison: Comparison;
@@ -8,42 +13,48 @@ type Props = {
 
 export function ComparisonResult({ comparison }: Props) {
   const primary = primaryResult(comparison);
+  const merged = useMemo(() => mergeSources(comparison), [comparison]);
+
   return (
-    <section className="bg-white border border-[#d0d7de] rounded-[12px] p-[1.15rem] mb-4 shadow-[0_1px_2px_rgba(31,35,40,0.04)] resp-panel" aria-label="Comparison result">
+    <section aria-label="Comparison result" className="flex flex-col gap-5">
+      {primary && (
+        <div className="flex flex-col gap-1">
+          <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
+            <span className="font-mono font-medium text-fg">
+              {primary.owner}/{primary.repo}
+            </span>
+            <span className="text-muted">
+              {primary.file_count} files · {primary.chunk_count} chunks · branch{" "}
+              <span className="font-mono">{primary.default_branch}</span>
+            </span>
+          </p>
+          {primary.indexing && (
+            <p className="text-xs leading-relaxed text-muted">
+              {formatIndexing(primary.indexing, primary.commit)}
+            </p>
+          )}
+        </div>
+      )}
+
       {comparison.saved && (
-        <p className="rounded-[8px] px-[0.85rem] py-[0.7rem] mb-[0.75rem] font-semibold bg-[#ddf4ff] border border-[#54aeff]" role="status">
-          Saved result · date {comparison.saved_at} · model {comparison.model}.
-          Free: loaded without calling a model.
+        <p role="status" className="rounded-lg bg-success/10 px-3 py-2.5 text-sm text-success">
+          Saved result
+          {comparison.saved_at ? ` from ${comparison.saved_at}` : ""}
+          {comparison.model ? ` · model ${comparison.model}` : ""}. Free: loaded without calling a
+          model.
         </p>
       )}
 
       {comparison.warning && (
-        <p className="rounded-[8px] px-[0.85rem] py-[0.7rem] mb-[0.75rem] font-semibold bg-[#fff8c5] border border-[#d4a72c]" role="alert">
+        <p role="alert" className="flex items-start gap-2 rounded-lg bg-warning/10 px-3 py-2.5 text-sm text-warning">
+          <AlertIcon className="mt-0.5 size-4 shrink-0" />
           {comparison.warning}
         </p>
       )}
 
-      <div>
-        {primary && (
-          <h2 className="mt-0">
-            {primary.owner}/{primary.repo} ({primary.file_count} files,{" "}
-            {primary.chunk_count} chunks, branch: {primary.default_branch})
-          </h2>
-        )}
-        {primary && (
-          <p className="text-[#57606a] text-[0.9rem] mt-0">
-            {formatIndexing(primary.indexing, primary.commit)}
-          </p>
-        )}
-        <p className="mb-[0.6rem]">
-          <strong>Question:</strong> {comparison.question}
-        </p>
-      </div>
-
-      <div className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-[1rem] items-start mt-[0.9rem] resp-grid-1">
-        <ComparisonColumn title="Simple" side={comparison.simple} />
-        <ComparisonColumn title="Code-aware" side={comparison.code_aware} />
-      </div>
+      <AnswerComparison comparison={comparison} />
+      <MergedSourceList merged={merged} repository={primary} />
+      <ChunkInspector comparison={comparison} />
     </section>
   );
 }

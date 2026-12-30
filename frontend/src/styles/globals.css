@@ -1,52 +1,71 @@
 @import "tailwindcss";
 
-:root {
-  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-  color: #1f2328;
-  background: #f6f8fa;
-  line-height: 1.5;
+@theme {
+  --color-background: #000000;
+  --color-surface: #0b0c0e;
+  --color-elevated: #131519;
+  --color-raised: #1b1e24;
+  --color-pressed: #23272f;
+
+  --color-border: #262a31;
+  --color-border-input: #676f7c;
+
+  --color-fg: #ecedef;
+  --color-fg-2: #b4b9c2;
+  --color-muted: #8f96a1;
+
+  --color-accent: #5cc8b8;
+  --color-accent-hover: #7fd9cb;
+  --color-focus: #7fe0d0;
+
+  --color-simple: #8ab4f8;
+  --color-code: #c4a7f5;
+
+  --color-success: #86cf8a;
+  --color-warning: #e8b45a;
+  --color-error: #f28b82;
+
+  --font-sans: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
 }
 
-h1,
-h2,
-h3,
-h4 {
-  line-height: 1.25;
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+
+  html {
+    background-color: var(--color-background);
+    color: var(--color-fg);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    line-height: 1.6;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background-color: color-mix(in srgb, var(--color-accent) 35%, transparent);
+  }
+
+  summary::-webkit-details-marker {
+    display: none;
+  }
 }
 
-@media (max-width: 720px) {
-  .resp-main {
-    padding: 1rem 0.75rem 2rem;
-  }
-
-  .resp-panel {
-    padding: 0.9rem;
-    border-radius: 10px;
-  }
-
-  .resp-grid-1 {
-    grid-template-columns: 1fr;
-    gap: 0;
-  }
-
-  .resp-actions-stretch {
-    align-items: stretch;
-  }
-
-  .resp-primary-full {
-    width: 100%;
-  }
-
-  .resp-flex-full {
-    flex: 1 1 100%;
-  }
-
-  .resp-column-pad {
-    padding: 0.75rem;
-  }
-
-  .resp-pre {
-    padding: 0.55rem;
-    font-size: 0.82rem;
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }
