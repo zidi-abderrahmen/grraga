@@ -1,0 +1,1352 @@
+{
+  "repo_url": "https://github.com/pallets/markupsafe",
+  "repo": "pallets/markupsafe",
+  "questions_written_at": "2026-12-30",
+  "run_at": "2026-12-30",
+  "retrieval_model": "BAAI/bge-small-en-v1.5",
+  "llm_used": false,
+  "top_k": 5,
+  "question_count": 10,
+  "modes": {
+    "simple": {
+      "hits": 7,
+      "total": 10,
+      "hit_rate": 0.7,
+      "mrr": 0.3617,
+      "questions": [
+        {
+          "id": "q01-format",
+          "question": "How does Markup escape values inserted into a formatted string?",
+          "expected_file": "src/markupsafe/__init__.py",
+          "expected_function": "Markup.format",
+          "hit": false,
+          "rank": null,
+          "overall_rank": 13,
+          "matching_chunks": [
+            {
+              "rank": 13,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 321,
+              "end_line": 360,
+              "symbol": "",
+              "score": 0.751522
+            }
+          ],
+          "top_5": [
+            {
+              "rank": 1,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 41,
+              "end_line": 80,
+              "symbol": "",
+              "score": 0.829335,
+              "matches_expected": false
+            },
+            {
+              "rank": 2,
+              "path": "docs/formatting.rst",
+              "start_line": 41,
+              "end_line": 77,
+              "symbol": "",
+              "score": 0.809947,
+              "matches_expected": false
+            },
+            {
+              "rank": 3,
+              "path": "docs/formatting.rst",
+              "start_line": 1,
+              "end_line": 40,
+              "symbol": "",
+              "score": 0.805027,
+              "matches_expected": false
+            },
+            {
+              "rank": 4,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 81,
+              "end_line": 120,
+              "symbol": "",
+              "score": 0.80134,
+              "matches_expected": false
+            },
+            {
+              "rank": 5,
+              "path": "README.md",
+              "start_line": 1,
+              "end_line": 40,
+              "symbol": "",
+              "score": 0.799831,
+              "matches_expected": false
+            }
+          ]
+        },
+        {
+          "id": "q02-striptags",
+          "question": "How does Markup remove HTML tags and normalize whitespace?",
+          "expected_file": "src/markupsafe/__init__.py",
+          "expected_function": "Markup.striptags",
+          "hit": true,
+          "rank": 3,
+          "overall_rank": 3,
+          "matching_chunks": [
+            {
+              "rank": 3,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 161,
+              "end_line": 200,
+              "symbol": "",
+              "score": 0.74087
+            }
+          ],
+          "top_5": [
+            {
+              "rank": 1,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 201,
+              "end_line": 240,
+              "symbol": "",
+              "score": 0.777158,
+              "matches_expected": false
+            },
+            {
+              "rank": 2,
+              "path": "CHANGES.rst",
+              "start_line": 81,
+              "end_line": 120,
+              "symbol": "",
+              "score": 0.74749,
+              "matches_expected": false
+            },
+            {
+              "rank": 3,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 161,
+              "end_line": 200,
+              "symbol": "",
+              "score": 0.74087,
+              "matches_expected": true
+            },
+            {
+              "rank": 4,
+              "path": "docs/formatting.rst",
+              "start_line": 41,
+              "end_line": 77,
+              "symbol": "",
+              "score": 0.740836,
+              "matches_expected": false
+            },
+            {
+              "rank": 5,
+              "path": "README.md",
+              "start_line": 1,
+              "end_line": 40,
+              "symbol": "",
+              "score": 0.739948,
+              "matches_expected": false
+            }
+          ]
+        },
+        {
+          "id": "q03-escape",
+          "question": "How does escape handle objects that implement __html__?",
+          "expected_file": "src/markupsafe/__init__.py",
+          "expected_function": "escape",
+          "hit": true,
+          "rank": 4,
+          "overall_rank": 4,
+          "matching_chunks": [
+            {
+              "rank": 4,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 1,
+              "end_line": 40,
+              "symbol": "",
+              "score": 0.77043
+            }
+          ],
+          "top_5": [
+            {
+              "rank": 1,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 41,
+              "end_line": 80,
+              "symbol": "",
+              "score": 0.800065,
+              "matches_expected": false
+            },
+            {
+              "rank": 2,
+              "path": "tests/test_exception_custom_html.py",
+              "start_line": 1,
+              "end_line": 23,
+              "symbol": "",
+              "score": 0.799371,
+              "matches_expected": false
+            },
+            {
+              "rank": 3,
+              "path": "docs/html.rst",
+              "start_line": 1,
+              "end_line": 40,
+              "symbol": "",
+              "score": 0.792783,
+              "matches_expected": false
+            },
+            {
+              "rank": 4,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 1,
+              "end_line": 40,
+              "symbol": "",
+              "score": 0.77043,
+              "matches_expected": true
+            },
+            {
+              "rank": 5,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 241,
+              "end_line": 280,
+              "symbol": "",
+              "score": 0.770395,
+              "matches_expected": false
+            }
+          ]
+        },
+        {
+          "id": "q04-escape-silent",
+          "question": "How can I safely escape an optional value that might be None?",
+          "expected_file": "src/markupsafe/__init__.py",
+          "expected_function": "escape_silent",
+          "hit": true,
+          "rank": 1,
+          "overall_rank": 1,
+          "matching_chunks": [
+            {
+              "rank": 1,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 41,
+              "end_line": 80,
+              "symbol": "",
+              "score": 0.815098
+            }
+          ],
+          "top_5": [
+            {
+              "rank": 1,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 41,
+              "end_line": 80,
+              "symbol": "",
+              "score": 0.815098,
+              "matches_expected": true
+            },
+            {
+              "rank": 2,
+              "path": "src/markupsafe/_speedups.pyi",
+              "start_line": 1,
+              "end_line": 1,
+              "symbol": "",
+              "score": 0.777919,
+              "matches_expected": false
+            },
+            {
+              "rank": 3,
+              "path": "src/markupsafe/_native.py",
+              "start_line": 1,
+              "end_line": 8,
+              "symbol": "",
+              "score": 0.766854,
+              "matches_expected": false
+            },
+            {
+              "rank": 4,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 241,
+              "end_line": 280,
+              "symbol": "",
+              "score": 0.747624,
+              "matches_expected": false
+            },
+            {
+              "rank": 5,
+              "path": "docs/escaping.rst",
+              "start_line": 1,
+              "end_line": 21,
+              "symbol": "",
+              "score": 0.735434,
+              "matches_expected": false
+            }
+          ]
+        },
+        {
+          "id": "q05-soft-str",
+          "question": "What does soft_str do with Markup instances and non-string objects?",
+          "expected_file": "src/markupsafe/__init__.py",
+          "expected_function": "soft_str",
+          "hit": true,
+          "rank": 1,
+          "overall_rank": 1,
+          "matching_chunks": [
+            {
+              "rank": 1,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 41,
+              "end_line": 80,
+              "symbol": "",
+              "score": 0.820298
+            }
+          ],
+          "top_5": [
+            {
+              "rank": 1,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 41,
+              "end_line": 80,
+              "symbol": "",
+              "score": 0.820298,
+              "matches_expected": true
+            },
+            {
+              "rank": 2,
+              "path": "CHANGES.rst",
+              "start_line": 121,
+              "end_line": 160,
+              "symbol": "",
+              "score": 0.796991,
+              "matches_expected": false
+            },
+            {
+              "rank": 3,
+              "path": "docs/escaping.rst",
+              "start_line": 1,
+              "end_line": 21,
+              "symbol": "",
+              "score": 0.791321,
+              "matches_expected": false
+            },
+            {
+              "rank": 4,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 161,
+              "end_line": 200,
+              "symbol": "",
+              "score": 0.789152,
+              "matches_expected": false
+            },
+            {
+              "rank": 5,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 361,
+              "end_line": 389,
+              "symbol": "",
+              "score": 0.784483,
+              "matches_expected": false
+            }
+          ]
+        },
+        {
+          "id": "q06-add",
+          "question": "How does adding a plain string to a Markup object escape the string?",
+          "expected_file": "src/markupsafe/__init__.py",
+          "expected_function": "Markup.__add__",
+          "hit": false,
+          "rank": null,
+          "overall_rank": 14,
+          "matching_chunks": [
+            {
+              "rank": 14,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 121,
+              "end_line": 160,
+              "symbol": "",
+              "score": 0.765154
+            }
+          ],
+          "top_5": [
+            {
+              "rank": 1,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 41,
+              "end_line": 80,
+              "symbol": "",
+              "score": 0.851415,
+              "matches_expected": false
+            },
+            {
+              "rank": 2,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 81,
+              "end_line": 120,
+              "symbol": "",
+              "score": 0.817381,
+              "matches_expected": false
+            },
+            {
+              "rank": 3,
+              "path": "docs/index.rst",
+              "start_line": 1,
+              "end_line": 40,
+              "symbol": "",
+              "score": 0.807986,
+              "matches_expected": false
+            },
+            {
+              "rank": 4,
+              "path": "README.md",
+              "start_line": 1,
+              "end_line": 40,
+              "symbol": "",
+              "score": 0.806641,
+              "matches_expected": false
+            },
+            {
+              "rank": 5,
+              "path": "docs/formatting.rst",
+              "start_line": 1,
+              "end_line": 40,
+              "symbol": "",
+              "score": 0.798661,
+              "matches_expected": false
+            }
+          ]
+        },
+        {
+          "id": "q07-mod",
+          "question": "How does percent-style formatting on Markup escape interpolated values?",
+          "expected_file": "src/markupsafe/__init__.py",
+          "expected_function": "Markup.__mod__",
+          "hit": false,
+          "rank": null,
+          "overall_rank": 30,
+          "matching_chunks": [
+            {
+              "rank": 30,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 121,
+              "end_line": 160,
+              "symbol": "",
+              "score": 0.63751
+            }
+          ],
+          "top_5": [
+            {
+              "rank": 1,
+              "path": "docs/formatting.rst",
+              "start_line": 41,
+              "end_line": 77,
+              "symbol": "",
+              "score": 0.794948,
+              "matches_expected": false
+            },
+            {
+              "rank": 2,
+              "path": "README.md",
+              "start_line": 1,
+              "end_line": 40,
+              "symbol": "",
+              "score": 0.732628,
+              "matches_expected": false
+            },
+            {
+              "rank": 3,
+              "path": "tests/test_markupsafe.py",
+              "start_line": 121,
+              "end_line": 160,
+              "symbol": "",
+              "score": 0.732404,
+              "matches_expected": false
+            },
+            {
+              "rank": 4,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 321,
+              "end_line": 360,
+              "symbol": "",
+              "score": 0.732373,
+              "matches_expected": false
+            },
+            {
+              "rank": 5,
+              "path": "docs/formatting.rst",
+              "start_line": 1,
+              "end_line": 40,
+              "symbol": "",
+              "score": 0.731791,
+              "matches_expected": false
+            }
+          ]
+        },
+        {
+          "id": "q08-html-format",
+          "question": "Why does a Markup object reject a format specifier during formatting?",
+          "expected_file": "src/markupsafe/__init__.py",
+          "expected_function": "Markup.__html_format__",
+          "hit": true,
+          "rank": 5,
+          "overall_rank": 5,
+          "matching_chunks": [
+            {
+              "rank": 5,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 321,
+              "end_line": 360,
+              "symbol": "",
+              "score": 0.769409
+            }
+          ],
+          "top_5": [
+            {
+              "rank": 1,
+              "path": "docs/formatting.rst",
+              "start_line": 1,
+              "end_line": 40,
+              "symbol": "",
+              "score": 0.810001,
+              "matches_expected": false
+            },
+            {
+              "rank": 2,
+              "path": "tests/test_markupsafe.py",
+              "start_line": 121,
+              "end_line": 160,
+              "symbol": "",
+              "score": 0.798353,
+              "matches_expected": false
+            },
+            {
+              "rank": 3,
+              "path": "docs/formatting.rst",
+              "start_line": 41,
+              "end_line": 77,
+              "symbol": "",
+              "score": 0.796773,
+              "matches_expected": false
+            },
+            {
+              "rank": 4,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 361,
+              "end_line": 389,
+              "symbol": "",
+              "score": 0.792614,
+              "matches_expected": false
+            },
+            {
+              "rank": 5,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 321,
+              "end_line": 360,
+              "symbol": "",
+              "score": 0.769409,
+              "matches_expected": true
+            }
+          ]
+        },
+        {
+          "id": "q09-format-field",
+          "question": "How are objects with __html_format__ or __html__ handled during string formatting?",
+          "expected_file": "src/markupsafe/__init__.py",
+          "expected_function": "EscapeFormatter.format_field",
+          "hit": true,
+          "rank": 2,
+          "overall_rank": 2,
+          "matching_chunks": [
+            {
+              "rank": 2,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 321,
+              "end_line": 360,
+              "symbol": "",
+              "score": 0.802691
+            }
+          ],
+          "top_5": [
+            {
+              "rank": 1,
+              "path": "docs/formatting.rst",
+              "start_line": 1,
+              "end_line": 40,
+              "symbol": "",
+              "score": 0.816639,
+              "matches_expected": false
+            },
+            {
+              "rank": 2,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 321,
+              "end_line": 360,
+              "symbol": "",
+              "score": 0.802691,
+              "matches_expected": true
+            },
+            {
+              "rank": 3,
+              "path": "docs/formatting.rst",
+              "start_line": 41,
+              "end_line": 77,
+              "symbol": "",
+              "score": 0.792522,
+              "matches_expected": false
+            },
+            {
+              "rank": 4,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 41,
+              "end_line": 80,
+              "symbol": "",
+              "score": 0.779399,
+              "matches_expected": false
+            },
+            {
+              "rank": 5,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 361,
+              "end_line": 389,
+              "symbol": "",
+              "score": 0.778829,
+              "matches_expected": false
+            }
+          ]
+        },
+        {
+          "id": "q10-escape-inner",
+          "question": "How does _escape_inner escape HTML characters in the pure-Python fallback?",
+          "expected_file": "src/markupsafe/_native.py",
+          "expected_function": "_escape_inner",
+          "hit": true,
+          "rank": 3,
+          "overall_rank": 3,
+          "matching_chunks": [
+            {
+              "rank": 3,
+              "path": "src/markupsafe/_native.py",
+              "start_line": 1,
+              "end_line": 8,
+              "symbol": "",
+              "score": 0.802838
+            }
+          ],
+          "top_5": [
+            {
+              "rank": 1,
+              "path": "src/markupsafe/_speedups.pyi",
+              "start_line": 1,
+              "end_line": 1,
+              "symbol": "",
+              "score": 0.834797,
+              "matches_expected": false
+            },
+            {
+              "rank": 2,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 41,
+              "end_line": 80,
+              "symbol": "",
+              "score": 0.814688,
+              "matches_expected": false
+            },
+            {
+              "rank": 3,
+              "path": "src/markupsafe/_native.py",
+              "start_line": 1,
+              "end_line": 8,
+              "symbol": "",
+              "score": 0.802838,
+              "matches_expected": true
+            },
+            {
+              "rank": 4,
+              "path": "docs/formatting.rst",
+              "start_line": 41,
+              "end_line": 77,
+              "symbol": "",
+              "score": 0.763285,
+              "matches_expected": false
+            },
+            {
+              "rank": 5,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 241,
+              "end_line": 280,
+              "symbol": "",
+              "score": 0.759096,
+              "matches_expected": false
+            }
+          ]
+        }
+      ],
+      "index_source": "prebuilt",
+      "chunk_count": 81
+    },
+    "code-aware": {
+      "hits": 7,
+      "total": 10,
+      "hit_rate": 0.7,
+      "mrr": 0.3917,
+      "questions": [
+        {
+          "id": "q01-format",
+          "question": "How does Markup escape values inserted into a formatted string?",
+          "expected_file": "src/markupsafe/__init__.py",
+          "expected_function": "Markup.format",
+          "hit": false,
+          "rank": null,
+          "overall_rank": 53,
+          "matching_chunks": [
+            {
+              "rank": 53,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 304,
+              "end_line": 333,
+              "symbol": "Markup.casefold, Markup.removeprefix, Markup.removesuffix, Markup.partition, Markup.rpartition, Markup.format, Markup.format_map",
+              "score": 0.64875
+            }
+          ],
+          "top_5": [
+            {
+              "rank": 1,
+              "path": "docs/formatting.rst",
+              "start_line": 41,
+              "end_line": 77,
+              "symbol": "",
+              "score": 0.809947,
+              "matches_expected": false
+            },
+            {
+              "rank": 2,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 24,
+              "end_line": 45,
+              "symbol": "escape",
+              "score": 0.807793,
+              "matches_expected": false
+            },
+            {
+              "rank": 3,
+              "path": "docs/formatting.rst",
+              "start_line": 1,
+              "end_line": 40,
+              "symbol": "",
+              "score": 0.805027,
+              "matches_expected": false
+            },
+            {
+              "rank": 4,
+              "path": "README.md",
+              "start_line": 1,
+              "end_line": 40,
+              "symbol": "",
+              "score": 0.799831,
+              "matches_expected": false
+            },
+            {
+              "rank": 5,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 84,
+              "end_line": 116,
+              "symbol": "Markup",
+              "score": 0.799203,
+              "matches_expected": false
+            }
+          ]
+        },
+        {
+          "id": "q02-striptags",
+          "question": "How does Markup remove HTML tags and normalize whitespace?",
+          "expected_file": "src/markupsafe/__init__.py",
+          "expected_function": "Markup.striptags",
+          "hit": true,
+          "rank": 1,
+          "overall_rank": 1,
+          "matching_chunks": [
+            {
+              "rank": 1,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 199,
+              "end_line": 238,
+              "symbol": "Markup.striptags",
+              "score": 0.831411
+            }
+          ],
+          "top_5": [
+            {
+              "rank": 1,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 199,
+              "end_line": 238,
+              "symbol": "Markup.striptags",
+              "score": 0.831411,
+              "matches_expected": true
+            },
+            {
+              "rank": 2,
+              "path": "CHANGES.rst",
+              "start_line": 81,
+              "end_line": 120,
+              "symbol": "",
+              "score": 0.74749,
+              "matches_expected": false
+            },
+            {
+              "rank": 3,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 178,
+              "end_line": 197,
+              "symbol": "Markup.rsplit, Markup.splitlines, Markup.unescape",
+              "score": 0.741977,
+              "matches_expected": false
+            },
+            {
+              "rank": 4,
+              "path": "docs/formatting.rst",
+              "start_line": 41,
+              "end_line": 77,
+              "symbol": "",
+              "score": 0.740836,
+              "matches_expected": false
+            },
+            {
+              "rank": 5,
+              "path": "README.md",
+              "start_line": 1,
+              "end_line": 40,
+              "symbol": "",
+              "score": 0.739948,
+              "matches_expected": false
+            }
+          ]
+        },
+        {
+          "id": "q03-escape",
+          "question": "How does escape handle objects that implement __html__?",
+          "expected_file": "src/markupsafe/__init__.py",
+          "expected_function": "escape",
+          "hit": true,
+          "rank": 3,
+          "overall_rank": 3,
+          "matching_chunks": [
+            {
+              "rank": 3,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 24,
+              "end_line": 45,
+              "symbol": "escape",
+              "score": 0.779378
+            }
+          ],
+          "top_5": [
+            {
+              "rank": 1,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 342,
+              "end_line": 364,
+              "symbol": "EscapeFormatter",
+              "score": 0.80952,
+              "matches_expected": false
+            },
+            {
+              "rank": 2,
+              "path": "docs/html.rst",
+              "start_line": 1,
+              "end_line": 40,
+              "symbol": "",
+              "score": 0.792783,
+              "matches_expected": false
+            },
+            {
+              "rank": 3,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 24,
+              "end_line": 45,
+              "symbol": "escape",
+              "score": 0.779378,
+              "matches_expected": true
+            },
+            {
+              "rank": 4,
+              "path": "tests/test_markupsafe.py",
+              "start_line": 177,
+              "end_line": 208,
+              "symbol": "test_escape_silent, test_splitting, test_mul, test_escape_return_type, test_soft_str",
+              "score": 0.763293,
+              "matches_expected": false
+            },
+            {
+              "rank": 5,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 240,
+              "end_line": 271,
+              "symbol": "Markup.escape, Markup.__getitem__, Markup.capitalize, Markup.title, Markup.lower, Markup.upper, Markup.replace, Markup.ljust",
+              "score": 0.76227,
+              "matches_expected": false
+            }
+          ]
+        },
+        {
+          "id": "q04-escape-silent",
+          "question": "How can I safely escape an optional value that might be None?",
+          "expected_file": "src/markupsafe/__init__.py",
+          "expected_function": "escape_silent",
+          "hit": true,
+          "rank": 1,
+          "overall_rank": 1,
+          "matching_chunks": [
+            {
+              "rank": 1,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 48,
+              "end_line": 81,
+              "symbol": "escape_silent, soft_str",
+              "score": 0.80738
+            }
+          ],
+          "top_5": [
+            {
+              "rank": 1,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 48,
+              "end_line": 81,
+              "symbol": "escape_silent, soft_str",
+              "score": 0.80738,
+              "matches_expected": true
+            },
+            {
+              "rank": 2,
+              "path": "src/markupsafe/_speedups.pyi",
+              "start_line": 1,
+              "end_line": 1,
+              "symbol": "_escape_inner",
+              "score": 0.777919,
+              "matches_expected": false
+            },
+            {
+              "rank": 3,
+              "path": "src/markupsafe/_native.py",
+              "start_line": 1,
+              "end_line": 8,
+              "symbol": "_escape_inner",
+              "score": 0.766854,
+              "matches_expected": false
+            },
+            {
+              "rank": 4,
+              "path": "tests/test_markupsafe.py",
+              "start_line": 177,
+              "end_line": 208,
+              "symbol": "test_escape_silent, test_splitting, test_mul, test_escape_return_type, test_soft_str",
+              "score": 0.76405,
+              "matches_expected": false
+            },
+            {
+              "rank": 5,
+              "path": "docs/escaping.rst",
+              "start_line": 1,
+              "end_line": 21,
+              "symbol": "",
+              "score": 0.735434,
+              "matches_expected": false
+            }
+          ]
+        },
+        {
+          "id": "q05-soft-str",
+          "question": "What does soft_str do with Markup instances and non-string objects?",
+          "expected_file": "src/markupsafe/__init__.py",
+          "expected_function": "soft_str",
+          "hit": true,
+          "rank": 3,
+          "overall_rank": 3,
+          "matching_chunks": [
+            {
+              "rank": 3,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 48,
+              "end_line": 81,
+              "symbol": "escape_silent, soft_str",
+              "score": 0.772301
+            }
+          ],
+          "top_5": [
+            {
+              "rank": 1,
+              "path": "CHANGES.rst",
+              "start_line": 121,
+              "end_line": 160,
+              "symbol": "",
+              "score": 0.796991,
+              "matches_expected": false
+            },
+            {
+              "rank": 2,
+              "path": "docs/escaping.rst",
+              "start_line": 1,
+              "end_line": 21,
+              "symbol": "",
+              "score": 0.791321,
+              "matches_expected": false
+            },
+            {
+              "rank": 3,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 48,
+              "end_line": 81,
+              "symbol": "escape_silent, soft_str",
+              "score": 0.772301,
+              "matches_expected": true
+            },
+            {
+              "rank": 4,
+              "path": "docs/formatting.rst",
+              "start_line": 1,
+              "end_line": 40,
+              "symbol": "",
+              "score": 0.767575,
+              "matches_expected": false
+            },
+            {
+              "rank": 5,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 117,
+              "end_line": 120,
+              "symbol": "Markup",
+              "score": 0.765728,
+              "matches_expected": false
+            }
+          ]
+        },
+        {
+          "id": "q06-add",
+          "question": "How does adding a plain string to a Markup object escape the string?",
+          "expected_file": "src/markupsafe/__init__.py",
+          "expected_function": "Markup.__add__",
+          "hit": false,
+          "rank": null,
+          "overall_rank": 17,
+          "matching_chunks": [
+            {
+              "rank": 17,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 122,
+              "end_line": 152,
+              "symbol": "Markup.__new__, Markup.__html__, Markup.__add__, Markup.__radd__, Markup.__mul__, Markup.__rmul__",
+              "score": 0.745185
+            }
+          ],
+          "top_5": [
+            {
+              "rank": 1,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 24,
+              "end_line": 45,
+              "symbol": "escape",
+              "score": 0.826237,
+              "matches_expected": false
+            },
+            {
+              "rank": 2,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 48,
+              "end_line": 81,
+              "symbol": "escape_silent, soft_str",
+              "score": 0.813725,
+              "matches_expected": false
+            },
+            {
+              "rank": 3,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 84,
+              "end_line": 116,
+              "symbol": "Markup",
+              "score": 0.81218,
+              "matches_expected": false
+            },
+            {
+              "rank": 4,
+              "path": "docs/index.rst",
+              "start_line": 1,
+              "end_line": 40,
+              "symbol": "",
+              "score": 0.807986,
+              "matches_expected": false
+            },
+            {
+              "rank": 5,
+              "path": "README.md",
+              "start_line": 1,
+              "end_line": 40,
+              "symbol": "",
+              "score": 0.806641,
+              "matches_expected": false
+            }
+          ]
+        },
+        {
+          "id": "q07-mod",
+          "question": "How does percent-style formatting on Markup escape interpolated values?",
+          "expected_file": "src/markupsafe/__init__.py",
+          "expected_function": "Markup.__mod__",
+          "hit": false,
+          "rank": null,
+          "overall_rank": 24,
+          "matching_chunks": [
+            {
+              "rank": 24,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 154,
+              "end_line": 176,
+              "symbol": "Markup.__mod__, Markup.__repr__, Markup.join, Markup.split",
+              "score": 0.672433
+            }
+          ],
+          "top_5": [
+            {
+              "rank": 1,
+              "path": "docs/formatting.rst",
+              "start_line": 41,
+              "end_line": 77,
+              "symbol": "",
+              "score": 0.794948,
+              "matches_expected": false
+            },
+            {
+              "rank": 2,
+              "path": "tests/test_markupsafe.py",
+              "start_line": 128,
+              "end_line": 141,
+              "symbol": "test_custom_formatting",
+              "score": 0.750628,
+              "matches_expected": false
+            },
+            {
+              "rank": 3,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 335,
+              "end_line": 339,
+              "symbol": "Markup.__html_format__",
+              "score": 0.735609,
+              "matches_expected": false
+            },
+            {
+              "rank": 4,
+              "path": "README.md",
+              "start_line": 1,
+              "end_line": 40,
+              "symbol": "",
+              "score": 0.732628,
+              "matches_expected": false
+            },
+            {
+              "rank": 5,
+              "path": "docs/formatting.rst",
+              "start_line": 1,
+              "end_line": 40,
+              "symbol": "",
+              "score": 0.731791,
+              "matches_expected": false
+            }
+          ]
+        },
+        {
+          "id": "q08-html-format",
+          "question": "Why does a Markup object reject a format specifier during formatting?",
+          "expected_file": "src/markupsafe/__init__.py",
+          "expected_function": "Markup.__html_format__",
+          "hit": true,
+          "rank": 4,
+          "overall_rank": 4,
+          "matching_chunks": [
+            {
+              "rank": 4,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 335,
+              "end_line": 339,
+              "symbol": "Markup.__html_format__",
+              "score": 0.791932
+            }
+          ],
+          "top_5": [
+            {
+              "rank": 1,
+              "path": "docs/formatting.rst",
+              "start_line": 1,
+              "end_line": 40,
+              "symbol": "",
+              "score": 0.810001,
+              "matches_expected": false
+            },
+            {
+              "rank": 2,
+              "path": "docs/formatting.rst",
+              "start_line": 41,
+              "end_line": 77,
+              "symbol": "",
+              "score": 0.796773,
+              "matches_expected": false
+            },
+            {
+              "rank": 3,
+              "path": "tests/test_markupsafe.py",
+              "start_line": 128,
+              "end_line": 141,
+              "symbol": "test_custom_formatting",
+              "score": 0.795315,
+              "matches_expected": false
+            },
+            {
+              "rank": 4,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 335,
+              "end_line": 339,
+              "symbol": "Markup.__html_format__",
+              "score": 0.791932,
+              "matches_expected": true
+            },
+            {
+              "rank": 5,
+              "path": "tests/test_markupsafe.py",
+              "start_line": 144,
+              "end_line": 174,
+              "symbol": "test_complex_custom_formatting, test_formatting_with_objects",
+              "score": 0.787749,
+              "matches_expected": false
+            }
+          ]
+        },
+        {
+          "id": "q09-format-field",
+          "question": "How are objects with __html_format__ or __html__ handled during string formatting?",
+          "expected_file": "src/markupsafe/__init__.py",
+          "expected_function": "EscapeFormatter.format_field",
+          "hit": true,
+          "rank": 2,
+          "overall_rank": 2,
+          "matching_chunks": [
+            {
+              "rank": 2,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 342,
+              "end_line": 364,
+              "symbol": "EscapeFormatter",
+              "score": 0.81249
+            }
+          ],
+          "top_5": [
+            {
+              "rank": 1,
+              "path": "docs/formatting.rst",
+              "start_line": 1,
+              "end_line": 40,
+              "symbol": "",
+              "score": 0.816639,
+              "matches_expected": false
+            },
+            {
+              "rank": 2,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 342,
+              "end_line": 364,
+              "symbol": "EscapeFormatter",
+              "score": 0.81249,
+              "matches_expected": true
+            },
+            {
+              "rank": 3,
+              "path": "docs/formatting.rst",
+              "start_line": 41,
+              "end_line": 77,
+              "symbol": "",
+              "score": 0.792522,
+              "matches_expected": false
+            },
+            {
+              "rank": 4,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 335,
+              "end_line": 339,
+              "symbol": "Markup.__html_format__",
+              "score": 0.777305,
+              "matches_expected": false
+            },
+            {
+              "rank": 5,
+              "path": "tests/test_markupsafe.py",
+              "start_line": 128,
+              "end_line": 141,
+              "symbol": "test_custom_formatting",
+              "score": 0.775535,
+              "matches_expected": false
+            }
+          ]
+        },
+        {
+          "id": "q10-escape-inner",
+          "question": "How does _escape_inner escape HTML characters in the pure-Python fallback?",
+          "expected_file": "src/markupsafe/_native.py",
+          "expected_function": "_escape_inner",
+          "hit": true,
+          "rank": 2,
+          "overall_rank": 2,
+          "matching_chunks": [
+            {
+              "rank": 2,
+              "path": "src/markupsafe/_native.py",
+              "start_line": 1,
+              "end_line": 8,
+              "symbol": "_escape_inner",
+              "score": 0.802838
+            }
+          ],
+          "top_5": [
+            {
+              "rank": 1,
+              "path": "src/markupsafe/_speedups.pyi",
+              "start_line": 1,
+              "end_line": 1,
+              "symbol": "_escape_inner",
+              "score": 0.834797,
+              "matches_expected": false
+            },
+            {
+              "rank": 2,
+              "path": "src/markupsafe/_native.py",
+              "start_line": 1,
+              "end_line": 8,
+              "symbol": "_escape_inner",
+              "score": 0.802838,
+              "matches_expected": true
+            },
+            {
+              "rank": 3,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 342,
+              "end_line": 364,
+              "symbol": "EscapeFormatter",
+              "score": 0.76959,
+              "matches_expected": false
+            },
+            {
+              "rank": 4,
+              "path": "docs/formatting.rst",
+              "start_line": 41,
+              "end_line": 77,
+              "symbol": "",
+              "score": 0.763285,
+              "matches_expected": false
+            },
+            {
+              "rank": 5,
+              "path": "src/markupsafe/__init__.py",
+              "start_line": 24,
+              "end_line": 45,
+              "symbol": "escape",
+              "score": 0.761106,
+              "matches_expected": false
+            }
+          ]
+        }
+      ],
+      "index_source": "prebuilt",
+      "chunk_count": 100
+    }
+  }
+}
