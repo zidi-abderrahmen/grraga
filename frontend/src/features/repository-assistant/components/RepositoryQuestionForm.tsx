@@ -1,6 +1,22 @@
 import { DEMOS } from "../demoRepositories.js";
 
-export function RepositoryQuestionForm({ repoUrl, question, onRepoChange, onQuestionChange, onSubmit, loading }) {
+type Props = {
+  repoUrl: string;
+  question: string;
+  onRepoChange: (value: string) => void;
+  onQuestionChange: (value: string) => void;
+  onSubmit: (event: React.FormEvent<HTMLFormElement>) => void;
+  loading: boolean;
+};
+
+export function RepositoryQuestionForm({
+  repoUrl,
+  question,
+  onRepoChange,
+  onQuestionChange,
+  onSubmit,
+  loading,
+}: Props) {
   const inputClasses =
     "w-full px-[0.75rem] py-[0.65rem] border border-[#afb8c1] rounded-[8px] bg-white font-inherit focus:outline-2 focus:outline-[#0969da] focus:outline-offset-[1px] focus:border-[#0969da]";
   const buttonClasses =

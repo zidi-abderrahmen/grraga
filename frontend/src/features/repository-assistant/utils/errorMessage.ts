@@ -1,9 +1,15 @@
-export function errorMessage(detail, status) {
+import type { StreamErrorEvent } from "../types.js";
+
+type ErrorDetail = StreamErrorEvent["detail"];
+
+export function errorMessage(detail: ErrorDetail | undefined, status: number | undefined): string {
   if (typeof detail === "string" && detail) return detail;
   if (Array.isArray(detail)) {
-    const messages = detail
-      .map((item) => item?.msg)
-      .filter((msg) => typeof msg === "string" && msg);
+    const messages: string[] = [];
+    for (const item of detail) {
+      const msg = typeof item === "string" ? item : (item as { msg?: string } | undefined)?.msg;
+      if (typeof msg === "string" && msg) messages.push(msg);
+    }
     if (messages.length > 0) return messages.join(" ");
   }
   if (status === 429) {
@@ -18,8 +24,8 @@ export function errorMessage(detail, status) {
   if (status === 400) {
     return "Check the GitHub repo link and question, then try again.";
   }
-  if (status >= 500) {
+  if (status !== undefined && status >= 500) {
     return "The model providers failed. Please try again later.";
   }
-  return `Request failed (HTTP ${status}).`;
+  return `Request failed (HTTP ${status ?? "unknown"}).`;
 }

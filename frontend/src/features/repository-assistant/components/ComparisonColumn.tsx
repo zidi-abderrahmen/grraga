@@ -1,14 +1,20 @@
 import { modeLabel, providerLabel } from "../utils/comparisonFormatters.js";
 import { errorMessage } from "../utils/errorMessage.js";
+import type { ComparisonSide, SideResult } from "../types.js";
 
-export function ComparisonColumn({ title, side }) {
-  const result = side?.ok && side.result ? side.result : null;
+type Props = {
+  title: string;
+  side: ComparisonSide;
+};
+
+export function ComparisonColumn({ title, side }: Props) {
+  const result: SideResult | null = side.ok && side.result ? side.result : null;
   return (
     <section className="min-w-0 border border-[#d0d7de] rounded-[10px] p-[0.9rem] bg-white resp-column-pad" aria-label={`${title} result`}>
       <h2 className="mt-0">{title}</h2>
-      {!side?.ok || !result ? (
+      {!side.ok || !result ? (
         <p role="alert" className="rounded-[8px] px-[0.7rem] py-[0.7rem] bg-[#ffebe9] border border-[#ff8182] text-[#82071e] font-semibold">
-          {errorMessage(side?.error, side?.status)}
+          {errorMessage(side.ok ? undefined : side.error, side.ok ? undefined : side.status)}
         </p>
       ) : (
         <>

@@ -1,4 +1,12 @@
-export function SavedDemosSection({ savedDemos, onSelectDemo, loading }) {
+import type { SavedDemo } from "../types.js";
+
+type Props = {
+  savedDemos: SavedDemo[];
+  onSelectDemo: (demo: SavedDemo) => void;
+  loading: boolean;
+};
+
+export function SavedDemosSection({ savedDemos, onSelectDemo, loading }: Props) {
   if (!savedDemos || savedDemos.length === 0) return null;
 
   const savedButtonClasses =
