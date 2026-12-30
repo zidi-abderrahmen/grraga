@@ -4,11 +4,11 @@ const API_BASE_URL = __API_BASE_URL__.replace(/\/+$/, "");
 
 const DEMOS = [
   {
-    label: "Demo: tawsil-food",
+    label: "tawsil-food",
     repoUrl: "https://github.com/zidi-abderrahmen/tawsil-food",
   },
   {
-    label: "Demo: markupsafe",
+    label: "markupsafe",
     repoUrl: "https://github.com/pallets/markupsafe",
   },
 ];
@@ -22,7 +22,19 @@ function errorMessage(detail, status) {
     if (messages.length > 0) return messages.join(" ");
   }
   if (status === 429) {
-    return "Groq rate limit reached (429). Please wait a moment and try again.";
+    return "Limit reached (429). Saved demos are free; please try again later.";
+  }
+  if (status === 413) {
+    return "Repository is too large to index. Try a smaller public repository.";
+  }
+  if (status === 404) {
+    return "Repository not found or private. Only public repositories are supported.";
+  }
+  if (status === 400) {
+    return "Check the GitHub repo link and question, then try again.";
+  }
+  if (status >= 500) {
+    return "The model providers failed. Please try again later.";
   }
   return `Request failed (HTTP ${status}).`;
 }
@@ -146,11 +158,11 @@ function CompareColumn({ title, side }) {
 function CompareResult({ comparison }) {
   const primary = primaryResult(comparison);
   return (
-    <section className="comparison">
+    <section className="comparison panel" aria-label="Comparison result">
       {comparison.saved && (
         <p className="saved-badge" role="status">
           Saved result · date {comparison.saved_at} · model {comparison.model}.
-          Loaded without calling Groq.
+          Free: loaded without calling a model.
         </p>
       )}
 
@@ -160,16 +172,22 @@ function CompareResult({ comparison }) {
         </p>
       )}
 
-      {primary && (
-        <h2>
-          {primary.owner}/{primary.repo} ({primary.file_count} files,{" "}
-          {primary.chunk_count} chunks, branch: {primary.default_branch})
-        </h2>
-      )}
-      {primary && <p>{formatIndexing(primary.indexing, primary.commit)}</p>}
-      <p className="compare-question">
-        <strong>Question:</strong> {comparison.question}
-      </p>
+      <div className="result-heading">
+        {primary && (
+          <h2>
+            {primary.owner}/{primary.repo} ({primary.file_count} files,{" "}
+            {primary.chunk_count} chunks, branch: {primary.default_branch})
+          </h2>
+        )}
+        {primary && (
+          <p className="hint">
+            {formatIndexing(primary.indexing, primary.commit)}
+          </p>
+        )}
+        <p className="compare-question">
+          <strong>Question:</strong> {comparison.question}
+        </p>
+      </div>
 
       <div className="compare-grid">
         <CompareColumn title="Simple" side={comparison.simple} />
@@ -215,7 +233,7 @@ export default function App() {
     setProgress(null);
 
     if (!repoUrl.trim()) {
-      setError("Enter a public GitHub repo link.");
+      setError("Enter a public GitHub repo link, like https://github.com/owner/repo.");
       return;
     }
     if (!question.trim()) {
@@ -294,57 +312,29 @@ export default function App() {
 
   return (
     <main>
-      <h1>GitHub Repository RAG Assistant</h1>
-
-      <form onSubmit={handleSubmit}>
-        <div>
-          <label htmlFor="repo-url">Public GitHub repo link</label>
-          <input
-            id="repo-url"
-            type="text"
-            inputMode="url"
-            placeholder="https://github.com/owner/repo"
-            value={repoUrl}
-            onChange={(event) => setRepoUrl(event.target.value)}
-          />
-        </div>
-
-        <div>
-          <label htmlFor="question">Question</label>
-          <input
-            id="question"
-            type="text"
-            placeholder="Where are retries handled?"
-            value={question}
-            onChange={(event) => setQuestion(event.target.value)}
-          />
-        </div>
-
-        <div className="demo-buttons">
-          {DEMOS.map((demo) => (
-            <button
-              type="button"
-              key={demo.repoUrl}
-              onClick={() => setRepoUrl(demo.repoUrl)}
-              disabled={loading}
-            >
-              {demo.label}
-            </button>
-          ))}
-        </div>
-
-        <button type="submit" disabled={loading}>
-          {loading ? "Comparing Simple and Code-aware..." : "Compare answers"}
-        </button>
-      </form>
+      <header className="hero">
+        <p className="eyebrow">GitHub Repository RAG Assistant</p>
+        <h1>Ask a public repo a question. Compare chunking modes with cited sources.</h1>
+        <p className="lede">
+          Compare <strong>Simple</strong> line chunks and <strong>Code-aware</strong>{" "}
+          function/class chunks side by side. Every answer cites the retrieved
+          file and line numbers.
+        </p>
+      </header>
 
       {savedDemos.length > 0 && (
-        <section className="saved-demos">
-          <h2>Saved markupsafe comparisons</h2>
-          <p className="hint">
-            Loads saved results without calling Groq. Simple and Code-aware
-            answers are shown side by side.
-          </p>
+        <section className="panel demo-panel" aria-labelledby="saved-demos-heading">
+          <div className="section-heading">
+            <div>
+              <h2 id="saved-demos-heading">
+                Saved markupsafe comparisons <span className="pill">Free</span>
+              </h2>
+              <p className="hint">
+                One click loads saved Simple vs Code-aware answers. No model
+                call, no daily limit, works even if providers are rate-limited.
+              </p>
+            </div>
+          </div>
           <div className="saved-buttons">
             {savedDemos.map((demo) => (
               <button
@@ -363,8 +353,78 @@ export default function App() {
         </section>
       )}
 
+      <section className="panel live-panel" aria-labelledby="live-heading">
+        <div className="section-heading">
+          <div>
+            <h2 id="live-heading">
+              Compare Simple vs Code-aware live <span className="pill">2 calls</span>
+            </h2>
+            <p className="hint">
+              Limit: 5 live model calls per visitor per day. A live compare asks
+              both modes, so it uses 2 calls. Saved demos are always free.
+            </p>
+          </div>
+        </div>
+
+        <form className="compare-form" onSubmit={handleSubmit}>
+          <div className="form-grid">
+            <div className="field">
+              <label htmlFor="repo-url">Public GitHub repo link</label>
+              <input
+                id="repo-url"
+                type="text"
+                inputMode="url"
+                autoComplete="url"
+                maxLength={300}
+                placeholder="https://github.com/owner/repo"
+                value={repoUrl}
+                onChange={(event) => setRepoUrl(event.target.value)}
+              />
+            </div>
+
+            <div className="field">
+              <label htmlFor="question">Question</label>
+              <input
+                id="question"
+                type="text"
+                maxLength={500}
+                placeholder="Where are retries handled?"
+                value={question}
+                onChange={(event) => setQuestion(event.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="demo-picker">
+            <span className="picker-label">Quick-fill a demo repo link:</span>
+            <div className="demo-buttons">
+              {DEMOS.map((demo) => (
+                <button
+                  type="button"
+                  key={demo.repoUrl}
+                  onClick={() => setRepoUrl(demo.repoUrl)}
+                  disabled={loading}
+                >
+                  Use demo: {demo.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="form-actions">
+            <button type="submit" className="primary" disabled={loading}>
+              {loading ? "Comparing Simple and Code-aware..." : "Compare answers"}
+            </button>
+            <span className="hint">
+              Groq answers first; OpenRouter is only used if Groq returns 429 or
+              fails. Answers show the model and provider used.
+            </span>
+          </div>
+        </form>
+      </section>
+
       {loading && progress && (
-        <div role="status" aria-live="polite">
+        <div className="loading-panel panel" role="status" aria-live="polite">
           <p>
             {progress.mode ? `${modeLabel(progress.mode)}: ` : ""}
             {progress.message}
@@ -377,9 +437,47 @@ export default function App() {
         </div>
       )}
 
-      {error && <p role="alert">{error}</p>}
+      {error && (
+        <p className="error-banner" role="alert">
+          {error}
+        </p>
+      )}
 
       {result && <CompareResult comparison={result} />}
+
+      <section className="panel how-it-works" aria-labelledby="how-heading">
+        <h2 id="how-heading">How it works</h2>
+        <ul>
+          <li>
+            <strong>Retrieval:</strong> files are split into chunks and embedded
+            with bge-small; your question retrieves the top 5 chunks. Simple
+            splits by lines. Code-aware uses Python Tree-sitter to keep
+            functions and classes together; other languages currently fall back
+            to line splitting.
+          </li>
+          <li>
+            <strong>Answers:</strong> Groq is tried first; OpenRouter is only
+            used when Groq returns 429 or fails. Both providers failing shows a
+            clear error. Compare mode warns when the two sides used different
+            models, because that is not a fair comparison.
+          </li>
+          <li>
+            <strong>Limits and demos:</strong> each visitor gets 5 live model
+            calls per UTC day (a compare uses 2). Saved markupsafe demos are
+            free. Bad, private, or too-large repo links are rejected with a
+            clear message without spending model calls.
+          </li>
+          <li>
+            <strong>Eval result (honest):</strong> on 10 pre-written markupsafe
+            retrieval questions, both Simple and Code-aware found the expected
+            chunk in the top 5 for 7/10 (MRR 0.3617 Simple, 0.3917 Code-aware).
+            Both missed <code>Markup.format</code>, <code>Markup.__add__</code>{" "}
+            and <code>Markup.__mod__</code> in the top 5. An embed-header
+            experiment lowered top-5 hits to 6/10 and was reverted. This is a
+            small retrieval-only check, not a broad quality claim.
+          </li>
+        </ul>
+      </section>
     </main>
   );
 }
