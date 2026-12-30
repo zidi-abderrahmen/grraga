@@ -21,6 +21,7 @@ from .answer import (
 from .limits import (
     COMPARE_MODEL_CALLS,
     DAILY_MODEL_CALL_LIMIT,
+    GLOBAL_DAILY_MODEL_CALL_LIMIT,
     Reservation,
     get_visitor_ip,
     limiter,
@@ -175,10 +176,16 @@ def _reserve_model_calls(
     request: Request, cost: int, compare: bool = False
 ) -> Reservation:
     visitor_ip = get_visitor_ip(request)
-    reservation, remaining = limiter.try_reserve(visitor_ip, cost)
+    reservation, remaining, reason = limiter.try_reserve(visitor_ip, cost)
     if reservation is not None:
         return reservation
-    if compare:
+    if reason == "global":
+        detail = (
+            f"Global daily limit reached: the service has used all "
+            f"{GLOBAL_DAILY_MODEL_CALL_LIMIT} live model calls today. "
+            "Saved demos are free; try again after midnight UTC."
+        )
+    elif compare:
         detail = (
             f"Daily limit reached: compare mode uses {COMPARE_MODEL_CALLS} live "
             f"model calls, and you have {remaining} of "

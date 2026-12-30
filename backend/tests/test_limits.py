@@ -6,7 +6,9 @@ from starlette.requests import Request
 
 from backend import main as main_module
 from backend.limits import (
+    DAILY_MODEL_CALL_LIMIT,
     DailyModelCallLimiter,
+    GLOBAL_DAILY_MODEL_CALL_LIMIT,
     get_visitor_ip,
     limiter,
     record_model_call,
@@ -91,19 +93,28 @@ def compare_payload():
 
 
 class VisitorIpTests(unittest.TestCase):
-    def test_uses_first_forwarded_for_ip_behind_render_proxy(self):
+    def test_uses_cf_connecting_ip_when_valid(self):
         request = make_request(
-            {"x-forwarded-for": "203.0.113.7, 10.0.0.1"},
+            {"cf-connecting-ip": "203.0.113.7"},
             client=("10.0.0.2", 1234),
         )
         self.assertEqual(get_visitor_ip(request), "203.0.113.7")
 
-    def test_falls_back_to_real_ip_then_client_host(self):
-        with_real = make_request(
-            {"x-real-ip": "198.51.100.8"},
+    def test_ignores_invalid_cf_connecting_ip(self):
+        request = make_request(
+            {"cf-connecting-ip": "not-an-ip"},
             client=("10.0.0.2", 1234),
         )
-        self.assertEqual(get_visitor_ip(with_real), "198.51.100.8")
+        self.assertEqual(get_visitor_ip(request), "10.0.0.2")
+
+    def test_never_trusts_x_forwarded_for(self):
+        request = make_request(
+            {"x-forwarded-for": "9.9.9.9, 203.0.113.7"},
+            client=("10.0.0.2", 1234),
+        )
+        self.assertEqual(get_visitor_ip(request), "10.0.0.2")
+
+    def test_falls_back_to_client_host(self):
         without_headers = make_request(client=("192.0.2.9", 4321))
         self.assertEqual(get_visitor_ip(without_headers), "192.0.2.9")
 
@@ -113,34 +124,36 @@ class DailyLimiterTests(unittest.TestCase):
         day = {"value": "2026-12-30"}
         lim = DailyModelCallLimiter(limit=5, today_fn=lambda: day["value"])
         for index in range(5):
-            reservation, remaining = lim.try_reserve("1.2.3.4")
+            reservation, remaining, _ = lim.try_reserve("1.2.3.4")
             self.assertIsNotNone(reservation)
             self.assertEqual(remaining, 4 - index)
             reservation.record_model_call()
             reservation.finalize()
-        denied, remaining = lim.try_reserve("1.2.3.4")
+        denied, remaining, reason = lim.try_reserve("1.2.3.4")
         self.assertIsNone(denied)
         self.assertEqual(remaining, 0)
+        self.assertEqual(reason, "per_ip")
 
-        other, _ = lim.try_reserve("5.6.7.8")
+        other, _, _ = lim.try_reserve("5.6.7.8")
         self.assertIsNotNone(other)
 
         day["value"] = "2026-12-31"
-        next_day, remaining = lim.try_reserve("1.2.3.4")
+        next_day, remaining, _ = lim.try_reserve("1.2.3.4")
         self.assertIsNotNone(next_day)
         self.assertEqual(remaining, 4)
 
     def test_compare_reserves_two_and_refunds_unused_calls(self):
         lim = DailyModelCallLimiter(limit=5)
-        first, remaining = lim.try_reserve("1.2.3.4", 2)
+        first, remaining, _ = lim.try_reserve("1.2.3.4", 2)
         self.assertIsNotNone(first)
         self.assertEqual(remaining, 3)
-        second, remaining = lim.try_reserve("1.2.3.4", 2)
+        second, remaining, _ = lim.try_reserve("1.2.3.4", 2)
         self.assertIsNotNone(second)
         self.assertEqual(remaining, 1)
-        denied, remaining = lim.try_reserve("1.2.3.4", 2)
+        denied, remaining, reason = lim.try_reserve("1.2.3.4", 2)
         self.assertIsNone(denied)
         self.assertEqual(remaining, 1)
+        self.assertEqual(reason, "per_ip")
 
         first.finalize()
         # No model calls were recorded, so both reserved calls were refunded.
@@ -148,11 +161,32 @@ class DailyLimiterTests(unittest.TestCase):
 
     def test_record_model_call_marks_one_call_in_scope(self):
         lim = DailyModelCallLimiter(limit=5)
-        reservation, _ = lim.try_reserve("1.2.3.4", 2)
+        reservation, _, _ = lim.try_reserve("1.2.3.4", 2)
         with reservation_scope(reservation):
             record_model_call()
         reservation.finalize()
         self.assertEqual(lim.remaining("1.2.3.4"), 4)
+
+    def test_global_daily_cap_blocks_all_visitors(self):
+        day = {"value": "2026-12-30"}
+        lim = DailyModelCallLimiter(
+            limit=5, global_limit=3, today_fn=lambda: day["value"]
+        )
+        # First visitor uses 3 global calls.
+        first, _, _ = lim.try_reserve("1.2.3.4", 3)
+        self.assertIsNotNone(first)
+        for _ in range(3):
+            first.record_model_call()
+        first.finalize()
+        # Second visitor cannot reserve even one call: global cap reached.
+        denied, _, reason = lim.try_reserve("5.6.7.8", 1)
+        self.assertIsNone(denied)
+        self.assertEqual(reason, "global")
+        self.assertEqual(lim.global_remaining(), 0)
+        # Next day resets the global cap too.
+        day["value"] = "2026-12-31"
+        allowed, _, _ = lim.try_reserve("5.6.7.8", 1)
+        self.assertIsNotNone(allowed)
 
 
 class EndpointLimitTests(unittest.TestCase):
@@ -170,7 +204,7 @@ class EndpointLimitTests(unittest.TestCase):
         limiter.reset()
 
     def _headers(self, ip):
-        return {"X-Forwarded-For": ip}
+        return {"CF-Connecting-IP": ip}
 
     def test_sixth_single_call_is_rejected_and_saved_demos_are_free(self):
         ip = "203.0.113.10"
@@ -205,16 +239,16 @@ class EndpointLimitTests(unittest.TestCase):
             self.assertEqual(demos.status_code, 200)
             self.assertEqual(len(demos.json()["demos"]), 3)
 
-            # Render may send a comma-separated chain; the visitor is the first IP.
+            # X-Forwarded-For is never trusted: the visitor stays keyed on ip.
             other_ip = self.client.post(
                 "/api/repo/answer",
                 json={
                     "repo_url": "https://github.com/acme/demo",
                     "question": "where?",
                 },
-                headers=self._headers("203.0.113.11, 10.0.0.1"),
+                headers={"X-Forwarded-For": "9.9.9.9", **self._headers(ip)},
             )
-            self.assertEqual(other_ip.status_code, 200)
+            self.assertEqual(other_ip.status_code, 429)
 
         stream_limited = self.client.post(
             "/api/repo/compare/stream",
