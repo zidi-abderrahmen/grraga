@@ -194,6 +194,7 @@ class AnswerRepoTests(unittest.TestCase):
                 embed_query=lambda q: [1.0, 0.0],
                 index_dir=tmp,
                 chat_fn=fake_chat,
+                mode="code-aware",
             )
         return result, captured
 
@@ -219,6 +220,8 @@ class AnswerRepoTests(unittest.TestCase):
         self.assertEqual(chunk["label"], 1)
         self.assertEqual(chunk["path"], "a.py")
         self.assertEqual((chunk["start_line"], chunk["end_line"]), (1, 2))
+        self.assertEqual(chunk["symbol"], "module")
+        self.assertEqual(result["mode"], "code-aware")
         self.assertLessEqual(result["request_tokens_estimate"], MAX_REQUEST_TOKENS)
         self.assertIn("[1] a.py:1-2", captured["messages"][1]["content"])
         self.assertIn("hello = 1", captured["messages"][1]["content"])
@@ -292,7 +295,10 @@ class AnswerRepoTests(unittest.TestCase):
 
 class AnswerStreamTests(unittest.TestCase):
     def test_stream_endpoint_emits_progress_and_result(self):
-        def fake_answer(repo_url, question, top_k=5, progress=None):
+        captured = {}
+
+        def fake_answer(repo_url, question, top_k=5, mode="simple", progress=None):
+            captured["mode"] = mode
             progress(
                 {
                     "stage": "download",
@@ -319,9 +325,11 @@ class AnswerStreamTests(unittest.TestCase):
                     "repo_url": "https://github.com/acme/demo",
                     "question": "where?",
                     "top_k": 5,
+                    "mode": "code-aware",
                 },
             )
         self.assertEqual(response.status_code, 200)
+        self.assertEqual(captured["mode"], "code-aware")
         self.assertIn("application/x-ndjson", response.headers["content-type"])
         events = [
             json.loads(line)
@@ -338,7 +346,7 @@ class AnswerStreamTests(unittest.TestCase):
         self.assertEqual(events[-1]["data"]["answer"], "ok")
 
     def test_stream_endpoint_emits_clear_limit_error(self):
-        def fake_answer(repo_url, question, top_k=5, progress=None):
+        def fake_answer(repo_url, question, top_k=5, mode="simple", progress=None):
             progress(
                 {
                     "stage": "chunking",

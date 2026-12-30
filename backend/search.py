@@ -18,11 +18,13 @@ from typing import Any, Callable, Sequence
 
 from .chunking import (
     BINARY_EXTENSIONS,
+    CHUNKING_MODES,
     MAX_CHUNKS,
     MAX_FILE_SIZE_BYTES,
     MAX_TOTAL_FILE_BYTES,
     Chunk,
     chunk_text,
+    chunk_text_code_aware,
 )
 from .repo import (
     GitHubAPIError,
@@ -83,6 +85,14 @@ class RepoIndex:
     warnings: list[str] = field(default_factory=list)
     commit: str = ""
     timings: dict[str, float] = field(default_factory=dict)
+    mode: str = "simple"
+
+
+def validate_chunk_mode(mode: str) -> str:
+    if mode not in CHUNKING_MODES:
+        allowed = " or ".join(f"'{item}'" for item in CHUNKING_MODES)
+        raise SearchInputError(f"mode must be {allowed}.")
+    return mode
 
 
 def validate_question(question: str) -> str:
@@ -232,7 +242,9 @@ def build_index(
     commit: str = "",
     progress: Callable[[dict[str, Any]], None] | None = None,
     embed_batch_size: int = EMBED_BATCH_SIZE,
+    mode: str = "simple",
 ) -> RepoIndex:
+    validate_chunk_mode(mode)
     if embed_batch_size <= 0:
         raise ValueError("embed_batch_size must be positive")
     warnings: list[str] = []
@@ -261,9 +273,14 @@ def build_index(
             position,
             total_files,
         )
-        file_chunks = chunk_text(
-            path, text, chunk_lines=chunk_lines, max_chunks=None
-        )
+        if mode == "code-aware":
+            file_chunks = chunk_text_code_aware(
+                path, text, chunk_lines=chunk_lines, max_chunks=None
+            )
+        else:
+            file_chunks = chunk_text(
+                path, text, chunk_lines=chunk_lines, max_chunks=None
+            )
         if len(chunks) + len(file_chunks) > max_chunks:
             raise RepoTooManyChunks(
                 f"Repository is too large to index: it has more than {max_chunks} "
@@ -333,6 +350,7 @@ def build_index(
         warnings=warnings,
         commit=commit,
         timings=timings,
+        mode=mode,
     )
 
 
@@ -375,6 +393,7 @@ def search_index(
             "end_line": chunk.end_line,
             "score": cosine_similarity(query_vector, vector),
             "text": chunk.text,
+            "symbol": chunk.symbol,
         }
         for chunk, vector in zip(index.chunks, index.vectors)
     ]
@@ -395,8 +414,14 @@ def _safe_part(value: str) -> str:
     return re.sub(r"[^A-Za-z0-9_.-]+", "_", value)
 
 
-def _index_file(directory: Path, owner: str, repo: str, commit: str) -> Path:
-    name = f"{_safe_part(owner.lower())}__{_safe_part(repo.lower())}__{_safe_part(commit)}.json"
+def _index_file(
+    directory: Path, owner: str, repo: str, commit: str, mode: str = "simple"
+) -> Path:
+    suffix = "" if mode == "simple" else f"__{_safe_part(mode)}"
+    name = (
+        f"{_safe_part(owner.lower())}__{_safe_part(repo.lower())}__"
+        f"{_safe_part(commit)}{suffix}.json"
+    )
     return directory / name
 
 
@@ -408,6 +433,7 @@ def _save_index(path: Path, index: RepoIndex) -> None:
         "default_branch": index.default_branch,
         "file_count": index.file_count,
         "commit": index.commit,
+        "mode": index.mode,
         "warnings": index.warnings,
         "timings": index.timings,
         "chunks": [
@@ -416,6 +442,7 @@ def _save_index(path: Path, index: RepoIndex) -> None:
                 "start_line": chunk.start_line,
                 "end_line": chunk.end_line,
                 "text": chunk.text,
+                "symbol": chunk.symbol,
             }
             for chunk in index.chunks
         ],
@@ -432,18 +459,28 @@ def _save_index(path: Path, index: RepoIndex) -> None:
 
 
 def _find_prebuilt_index(
-    directory: Path, owner: str, repo: str
+    directory: Path, owner: str, repo: str, mode: str = "simple"
 ) -> Path | None:
     if not directory.is_dir():
         return None
     prefix = f"{_safe_part(owner.lower())}__{_safe_part(repo.lower())}__"
-    candidates = sorted(
-        path
-        for path in directory.iterdir()
-        if path.is_file()
-        and path.name.startswith(prefix)
-        and (path.name.endswith(".json") or path.name.endswith(".json.gz"))
-    )
+    candidates = []
+    for path in directory.iterdir():
+        if not path.is_file() or not path.name.startswith(prefix):
+            continue
+        if path.name.endswith(".json.gz"):
+            stem = path.name[: -len(".json.gz")]
+        elif path.name.endswith(".json"):
+            stem = path.name[: -len(".json")]
+        else:
+            continue
+        tail = stem[len(prefix) :]
+        if mode == "simple":
+            if "__" not in tail:
+                candidates.append(path)
+        elif tail.endswith(f"__{_safe_part(mode)}"):
+            candidates.append(path)
+    candidates.sort()
     return candidates[-1] if candidates else None
 
 
@@ -468,12 +505,16 @@ def _load_index(path: Path, expected_commit: str | None = None) -> RepoIndex:
             start_line=int(item["start_line"]),
             end_line=int(item["end_line"]),
             text=item["text"],
+            symbol=str(item.get("symbol", "")),
         )
         for item in raw_chunks
     ]
     vectors = [[float(value) for value in vector] for vector in raw_vectors]
     if len(chunks) != len(vectors):
         raise ValueError("Invalid cached index vectors.")
+    mode = str(data.get("mode", "simple"))
+    if mode not in CHUNKING_MODES:
+        mode = "simple"
     return RepoIndex(
         owner=str(data["owner"]),
         repo=str(data["repo"]),
@@ -487,11 +528,14 @@ def _load_index(path: Path, expected_commit: str | None = None) -> RepoIndex:
             str(key): float(value)
             for key, value in data.get("timings", {}).items()
         },
+        mode=mode,
     )
 
 
-def _cached_prebuilt_index(owner: str, repo: str) -> RepoIndex | None:
-    prefix = f"prebuilt:{owner.lower()}/{repo.lower()}@"
+def _cached_prebuilt_index(
+    owner: str, repo: str, mode: str = "simple"
+) -> RepoIndex | None:
+    prefix = f"prebuilt:{mode}:{owner.lower()}/{repo.lower()}@"
     with _cache_lock:
         for key, cached in _index_cache.items():
             if key.startswith(prefix):
@@ -514,14 +558,22 @@ def get_index(
     index_dir: Path | str | None = DEFAULT_INDEX_DIR,
     prebuilt_dir: Path | str | None = PREBUILT_INDEX_DIR,
     progress: Callable[[dict[str, Any]], None] | None = None,
+    mode: str = "simple",
 ) -> tuple[RepoIndex, str, float]:
+    validate_chunk_mode(mode)
     start = time.perf_counter()
     owner, repo = parse_repo_url(repo_url)
 
     if prebuilt_dir is not None:
-        prebuilt_path = _find_prebuilt_index(Path(prebuilt_dir), owner, repo)
+        prebuilt_path = _find_prebuilt_index(Path(prebuilt_dir), owner, repo, mode)
+        fallback_used = False
+        if prebuilt_path is None and mode != "simple":
+            prebuilt_path = _find_prebuilt_index(
+                Path(prebuilt_dir), owner, repo, "simple"
+            )
+            fallback_used = prebuilt_path is not None
         if prebuilt_path is not None:
-            cached = _cached_prebuilt_index(owner, repo)
+            cached = _cached_prebuilt_index(owner, repo, mode)
             if cached is not None:
                 return cached, "memory", time.perf_counter() - start
             _emit_progress(progress, "loading", "Loading pre-built demo index...")
@@ -530,13 +582,21 @@ def get_index(
             except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError):
                 loaded = None
             if loaded is not None:
-                key = f"prebuilt:{owner.lower()}/{repo.lower()}@{loaded.commit}"
+                if fallback_used and loaded.mode != mode:
+                    loaded.warnings.append(
+                        "Code-aware index is not available for this repo; "
+                        "using the simple index."
+                    )
+                key = (
+                    f"prebuilt:{mode}:{owner.lower()}/{repo.lower()}"
+                    f"@{loaded.commit}"
+                )
                 _cache_index(key, loaded)
                 return loaded, "prebuilt", time.perf_counter() - start
 
     _emit_progress(progress, "listing", "Checking latest commit...")
     commit = get_latest_commit_sha(owner, repo, fetch_json=fetch_json)
-    key = f"{owner.lower()}/{repo.lower()}@{commit}"
+    key = f"{owner.lower()}/{repo.lower()}@{commit}:{mode}"
     with _cache_lock:
         cached = _index_cache.get(key)
         if cached is not None:
@@ -544,7 +604,7 @@ def get_index(
 
     directory = Path(index_dir) if index_dir is not None else None
     if directory is not None:
-        path = _index_file(directory, owner, repo, commit)
+        path = _index_file(directory, owner, repo, commit, mode=mode)
         if path.is_file():
             _emit_progress(progress, "loading", "Loading saved index from disk...")
             try:
@@ -562,10 +622,11 @@ def get_index(
         embed_passages=embed_passages,
         commit=commit,
         progress=progress,
+        mode=mode,
     )
     if directory is not None:
         try:
-            _save_index(_index_file(directory, owner, repo, commit), index)
+            _save_index(_index_file(directory, owner, repo, commit, mode=mode), index)
         except OSError as exc:
             index.warnings.append(f"Could not save index to disk: {exc}")
     _cache_index(key, index)
@@ -580,6 +641,7 @@ def response_metadata(
         "repo": index.repo,
         "default_branch": index.default_branch,
         "commit": index.commit,
+        "mode": index.mode,
         "file_count": index.file_count,
         "chunk_count": len(index.chunks),
         "warnings": list(index.warnings),
@@ -605,9 +667,11 @@ def search_repo(
     index_dir: Path | str | None = DEFAULT_INDEX_DIR,
     prebuilt_dir: Path | str | None = PREBUILT_INDEX_DIR,
     progress: Callable[[dict[str, Any]], None] | None = None,
+    mode: str = "simple",
 ) -> dict[str, Any]:
     cleaned = validate_question(question)
     validate_top_k(top_k)
+    validate_chunk_mode(mode)
     index, source, load_seconds = get_index(
         repo_url,
         fetch_json=fetch_json,
@@ -616,6 +680,7 @@ def search_repo(
         index_dir=index_dir,
         prebuilt_dir=prebuilt_dir,
         progress=progress,
+        mode=mode,
     )
     results = search_index(index, cleaned, top_k=top_k, embed_query=embed_query)
     response = response_metadata(index, source, load_seconds)

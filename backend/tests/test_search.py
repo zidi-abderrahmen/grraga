@@ -10,6 +10,7 @@ from backend.chunking import (
     MAX_FILE_SIZE_BYTES,
     Chunk,
     chunk_text,
+    chunk_text_code_aware,
     is_text_file,
 )
 from backend.search import (
@@ -68,6 +69,145 @@ class ChunkingTests(unittest.TestCase):
         self.assertFalse(is_text_file("logo.png", 100))
         self.assertFalse(is_text_file("empty.py", 0))
         self.assertFalse(is_text_file("big.py", MAX_FILE_SIZE_BYTES + 1))
+
+
+class CodeAwareChunkingTests(unittest.TestCase):
+    def test_keeps_functions_classes_imports_and_module_code(self):
+        source = (
+            "import os\n"
+            "\n"
+            "VALUE = 1\n"
+            "\n"
+            "def add(a, b):\n"
+            "    return a + b\n"
+            "\n"
+            "class Small:\n"
+            "    def method(self):\n"
+            "        return os.name\n"
+        )
+        chunks = chunk_text_code_aware("app.py", source)
+        symbols = [chunk.symbol for chunk in chunks]
+        self.assertIn("module", symbols)
+        self.assertIn("add", symbols)
+        self.assertIn("Small", symbols)
+
+        module = next(chunk for chunk in chunks if chunk.symbol == "module")
+        self.assertIn("import os", module.text)
+        self.assertIn("VALUE = 1", module.text)
+
+        add = next(chunk for chunk in chunks if chunk.symbol == "add")
+        self.assertEqual((add.start_line, add.end_line), (5, 6))
+        self.assertIn("def add(a, b):", add.text)
+        self.assertIn("return a + b", add.text)
+
+        small = next(chunk for chunk in chunks if chunk.symbol == "Small")
+        self.assertIn("class Small:", small.text)
+        self.assertIn("def method(self):", small.text)
+
+    def test_large_class_splits_by_method_and_keeps_class_header(self):
+        source = (
+            "class Big:\n"
+            "    value = 1\n"
+            "    def first(self):\n"
+            "        return 1\n"
+            "    def second(self):\n"
+            "        return 2\n"
+        )
+        chunks = chunk_text_code_aware("big.py", source, max_chars=60)
+        symbols = [chunk.symbol for chunk in chunks]
+        self.assertIn("Big", symbols)
+        self.assertIn("Big.first", symbols)
+        self.assertIn("Big.second", symbols)
+        header = next(chunk for chunk in chunks if chunk.symbol == "Big")
+        self.assertIn("class Big:", header.text)
+        self.assertNotIn("def first", header.text)
+        first = next(chunk for chunk in chunks if chunk.symbol == "Big.first")
+        self.assertIn("def first(self):", first.text)
+        self.assertNotIn("def second", first.text)
+        second = next(chunk for chunk in chunks if chunk.symbol == "Big.second")
+        self.assertIn("def second(self):", second.text)
+        self.assertTrue(all(len(chunk.text) <= 60 for chunk in chunks))
+
+    def test_merges_neighbouring_small_chunks_in_same_scope_only(self):
+        source = (
+            "def first():\n"
+            "    return 1\n"
+            "\n"
+            "def second():\n"
+            "    return 2\n"
+            "\n"
+            "class Kept:\n"
+            "    pass\n"
+            "\n"
+            "def third():\n"
+            "    return 3\n"
+        )
+        chunks = chunk_text_code_aware("small.py", source, max_chars=1200)
+        self.assertEqual([chunk.symbol for chunk in chunks], ["first, second", "Kept", "third"])
+        merged = chunks[0]
+        self.assertEqual((merged.start_line, merged.end_line), (1, 5))
+        self.assertIn("def first():", merged.text)
+        self.assertIn("def second():", merged.text)
+        self.assertEqual(merged.text, "\n".join(source.splitlines()[0:5]))
+
+    def test_merges_small_methods_of_same_class_and_keeps_names(self):
+        source = (
+            "class Tiny:\n"
+            "    def a(self):\n"
+            "        return 1\n"
+            "    def b(self):\n"
+            "        return 2\n"
+            "    def c(self):\n"
+            "        return 3\n"
+            "    def d(self):\n"
+            "        return 4\n"
+            "    def e(self):\n"
+            "        return 5\n"
+            "\n"
+            "def outside():\n"
+            "    return 6\n"
+        )
+        chunks = chunk_text_code_aware("tiny.py", source, max_chars=130)
+        self.assertEqual(
+            [chunk.symbol for chunk in chunks],
+            ["Tiny", "Tiny.a, Tiny.b, Tiny.c", "Tiny.d, Tiny.e", "outside"],
+        )
+        self.assertEqual((chunks[0].start_line, chunks[0].end_line), (1, 1))
+        self.assertEqual((chunks[1].start_line, chunks[1].end_line), (2, 7))
+        self.assertEqual((chunks[2].start_line, chunks[2].end_line), (8, 11))
+        self.assertEqual((chunks[3].start_line, chunks[3].end_line), (13, 14))
+
+    def test_oversized_function_is_split_safely(self):
+        lines = ["def huge():"]
+        lines.extend(f"    value_{number} = {number}" for number in range(120))
+        source = "\n".join(lines)
+        chunks = chunk_text_code_aware("huge.py", source, max_chars=300)
+        self.assertGreater(len(chunks), 1)
+        self.assertTrue(all(chunk.symbol == "huge" for chunk in chunks))
+        self.assertTrue(all(len(chunk.text) <= 300 for chunk in chunks))
+        self.assertEqual(chunks[0].start_line, 1)
+        self.assertEqual(chunks[-1].end_line, len(lines))
+        combined = "\n".join(chunk.text for chunk in chunks)
+        self.assertEqual(combined, source)
+
+    def test_oversized_single_line_is_split_safely(self):
+        source = "def f():\n    x = '" + "a" * 700 + "'\n"
+        chunks = chunk_text_code_aware("long.py", source, max_chars=300)
+        self.assertGreater(len(chunks), 1)
+        self.assertTrue(all(chunk.symbol == "f" for chunk in chunks))
+        self.assertTrue(all(len(chunk.text) <= 300 for chunk in chunks))
+
+    def test_parse_errors_and_other_languages_fall_back_to_simple(self):
+        bad_python = "def broken(:\n    pass\n"
+        self.assertEqual(
+            chunk_text_code_aware("bad.py", bad_python),
+            chunk_text("bad.py", bad_python),
+        )
+        js_source = "\n".join(f"const value{index} = {index};" for index in range(100))
+        self.assertEqual(
+            chunk_text_code_aware("app.js", js_source),
+            chunk_text("app.js", js_source),
+        )
 
 
 class FetchTextFilesTests(unittest.TestCase):
@@ -407,6 +547,45 @@ class SearchTests(unittest.TestCase):
         self.assertGreater(len(index.chunks), 0)
         self.assertEqual(len(index.chunks), len(index.vectors))
 
+    def test_build_index_code_aware_mode_records_symbols(self):
+        meta_url = "https://api.github.com/repos/acme/demo"
+        tree_url = "https://api.github.com/repos/acme/demo/git/trees/main?recursive=1"
+        raw_url = "https://raw.githubusercontent.com/acme/demo/main/app.py"
+        source = "import os\n\ndef run():\n    return os.name\n"
+        index = build_index(
+            "https://github.com/acme/demo",
+            fetch_json=FakeFetcher(
+                {
+                    meta_url: {"size": 10, "private": False, "default_branch": "main"},
+                    tree_url: {
+                        "truncated": False,
+                        "tree": [
+                            {
+                                "path": "app.py",
+                                "type": "blob",
+                                "size": len(source),
+                            }
+                        ],
+                    },
+                }
+            ),
+            fetch_bytes=FakeFetcher({raw_url: source.encode()}),
+            embed_passages=lambda texts: [[1.0] for _ in texts],
+            mode="code-aware",
+        )
+        self.assertEqual(index.mode, "code-aware")
+        self.assertEqual({chunk.symbol for chunk in index.chunks}, {"module", "run"})
+
+    def test_invalid_chunk_mode_is_rejected_before_fetching(self):
+        with self.assertRaises(SearchInputError):
+            build_index(
+                "https://github.com/acme/demo",
+                fetch_json=lambda url: (_ for _ in ()).throw(
+                    AssertionError("should not fetch")
+                ),
+                mode="unknown",
+            )
+
     def test_build_index_includes_and_chunks_sql_files(self):
         meta_url = "https://api.github.com/repos/acme/demo"
         tree_url = "https://api.github.com/repos/acme/demo/git/trees/main?recursive=1"
@@ -519,24 +698,42 @@ class SearchTests(unittest.TestCase):
         )
         self.assertEqual((download_event["current"], download_event["total"]), (1, 1))
 
-    def test_bundled_markupsafe_demo_loads_without_calling_github(self):
-        clear_index_cache()
-
+    def test_bundled_markupsafe_demo_loads_simple_and_code_aware_without_github(self):
         def fail(*args, **kwargs):
             raise AssertionError("bundled demo must not call GitHub or embed")
 
-        index, source, _ = get_index(
+        clear_index_cache()
+        simple, source, _ = get_index(
             "https://github.com/pallets/markupsafe",
             fetch_json=fail,
             fetch_bytes=fail,
             embed_passages=fail,
             index_dir=None,
+            mode="simple",
         )
         self.assertEqual(source, "prebuilt")
-        self.assertEqual(index.owner, "pallets")
-        self.assertEqual(index.repo, "markupsafe")
-        self.assertEqual(len(index.chunks), 81)
-        self.assertEqual(len(index.chunks), len(index.vectors))
+        self.assertEqual(simple.owner, "pallets")
+        self.assertEqual(simple.repo, "markupsafe")
+        self.assertEqual(simple.mode, "simple")
+        self.assertEqual(len(simple.chunks), 81)
+        self.assertTrue(all(chunk.symbol == "" for chunk in simple.chunks))
+        self.assertEqual(len(simple.chunks), len(simple.vectors))
+
+        clear_index_cache()
+        code, source, _ = get_index(
+            "https://github.com/pallets/markupsafe",
+            fetch_json=fail,
+            fetch_bytes=fail,
+            embed_passages=fail,
+            index_dir=None,
+            mode="code-aware",
+        )
+        self.assertEqual(source, "prebuilt")
+        self.assertEqual(code.mode, "code-aware")
+        self.assertGreater(len(code.chunks), 0)
+        self.assertEqual(len(code.chunks), len(code.vectors))
+        symbols = {chunk.symbol for chunk in code.chunks}
+        self.assertIn("Markup", symbols)
 
 
 if __name__ == "__main__":
