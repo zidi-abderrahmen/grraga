@@ -339,6 +339,40 @@ class EndpointLimitTests(unittest.TestCase):
             {"used": 0, "limit": DAILY_MODEL_CALL_LIMIT, "remaining": DAILY_MODEL_CALL_LIMIT},
         )
 
+    def test_quota_endpoint_uses_trusted_visitor_ip_and_no_extra_fields(self):
+        ip = "203.0.113.42"
+        with self.compare_patch:
+            response = self.client.post(
+                "/api/repo/compare",
+                json={
+                    "repo_url": "https://github.com/acme/demo",
+                    "question": "where?",
+                },
+                headers={"CF-Connecting-IP": ip, "X-Forwarded-For": "9.9.9.9"},
+            )
+            self.assertEqual(response.status_code, 200)
+
+        quota = self.client.get(
+            "/api/repo/quota",
+            headers={"CF-Connecting-IP": ip, "X-Forwarded-For": "8.8.8.8"},
+        )
+        self.assertEqual(quota.status_code, 200)
+        self.assertEqual(
+            quota.json(),
+            {
+                "used": 2,
+                "limit": DAILY_MODEL_CALL_LIMIT,
+                "remaining": DAILY_MODEL_CALL_LIMIT - 2,
+            },
+        )
+        self.assertEqual(set(quota.json()), {"used", "limit", "remaining"})
+
+        spoofed = self.client.get(
+            "/api/repo/quota", headers={"X-Forwarded-For": ip}
+        )
+        self.assertEqual(spoofed.status_code, 200)
+        self.assertEqual(spoofed.json()["used"], 0)
+
     def test_bad_link_does_not_spend_a_model_call(self):
         ip = "203.0.113.30"
         with mock.patch(
