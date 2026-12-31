@@ -536,6 +536,46 @@ class AnswerStreamTests(unittest.TestCase):
         self.assertIn("150", events[-1]["detail"])
 
 
+class ActiveModelEndpointTests(unittest.TestCase):
+    def test_reports_configured_groq_model_before_any_question(self):
+        client = TestClient(main_module.app)
+        with mock.patch.dict(
+            os.environ,
+            {
+                "GROQ_MODEL": "configured-groq-model",
+                "GROQ_API_KEY": "test-key",
+                "GROQ_FAKE_429": "",
+                "OPENROUTER_MODEL": "fallback-model",
+                "OPENROUTER_API_KEY": "fallback-key",
+            },
+        ):
+            response = client.get("/api/repo/model")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json(),
+            {"model": "configured-groq-model", "provider": "groq"},
+        )
+
+    def test_reports_openrouter_when_groq_is_disabled_by_local_429_switch(self):
+        client = TestClient(main_module.app)
+        with mock.patch.dict(
+            os.environ,
+            {
+                "GROQ_MODEL": "configured-groq-model",
+                "GROQ_API_KEY": "test-key",
+                "GROQ_FAKE_429": "1",
+                "OPENROUTER_MODEL": "fallback-model",
+                "OPENROUTER_API_KEY": "fallback-key",
+            },
+        ):
+            response = client.get("/api/repo/model")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json(),
+            {"model": "fallback-model", "provider": "openrouter"},
+        )
+
+
 class CompareTests(unittest.TestCase):
     def test_compare_runs_both_modes_and_keeps_other_side_on_429(self):
         modes = []

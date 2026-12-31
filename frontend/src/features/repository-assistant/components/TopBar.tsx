@@ -14,8 +14,9 @@ export function TopBar({ helpButtonRef, onOpenHelp, onNewComparison }: Props) {
   return (
     <header className="sticky top-0 z-20 border-b border-border bg-background/85 backdrop-blur">
       <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
-        <div className="flex min-w-0 items-baseline gap-3">
-          <span className="font-mono text-sm font-medium tracking-tight text-fg">repo-assistant</span>
+        <div className="flex min-w-0 items-center gap-2">
+          <img src="/favicon.ico" alt="" className="size-5 shrink-0" />
+          <span className="font-mono text-sm font-semibold tracking-tight text-fg">GRRAGA</span>
           <span className="hidden truncate text-sm text-muted sm:inline">
             <span className="text-simple">Simple</span>
             {" vs "}

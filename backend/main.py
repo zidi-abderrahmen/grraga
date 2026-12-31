@@ -18,6 +18,7 @@ from .answer import (
     stream_answer_events,
     stream_compare_events,
 )
+from .llm import get_active_model_info
 from .limits import (
     COMPARE_MODEL_CALLS,
     DAILY_MODEL_CALL_LIMIT,
@@ -165,6 +166,17 @@ class SavedCompareEntry(CompareResponse):
 
 class SavedCompareList(BaseModel):
     demos: list[SavedCompareEntry]
+
+
+class QuotaResponse(BaseModel):
+    used: int
+    limit: int
+    remaining: int
+
+
+class ActiveModelResponse(BaseModel):
+    model: str
+    provider: str
 
 
 @app.get("/health")
@@ -372,6 +384,18 @@ def repo_compare_stream(payload: CompareRequest, request: Request) -> StreamingR
             "X-Accel-Buffering": "no",
         },
     )
+
+
+@app.get("/api/repo/quota", response_model=QuotaResponse)
+def repo_quota(request: Request) -> dict[str, int]:
+    used, limit, remaining = limiter.quota(get_visitor_ip(request))
+    return {"used": used, "limit": limit, "remaining": remaining}
+
+
+@app.get("/api/repo/model", response_model=ActiveModelResponse)
+def repo_model() -> dict[str, str]:
+    model, provider = get_active_model_info()
+    return {"model": model, "provider": provider}
 
 
 @app.get("/api/repo/compare/demos", response_model=SavedCompareList)

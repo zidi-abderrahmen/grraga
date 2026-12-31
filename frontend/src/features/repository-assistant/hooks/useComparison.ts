@@ -1,66 +1,86 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useRef } from "react";
 import { streamComparison } from "../services/repositoryApi.js";
 import { errorMessage } from "../utils/errorMessage.js";
-import type { Comparison, StreamEvent } from "../types.js";
+import type { Comparison, StreamEvent, StreamProgressEvent } from "../types.js";
+
+export type ComparisonCallbacks = {
+  onProgress?: (progress: StreamProgressEvent | null) => void;
+  onResult?: (comparison: Comparison) => void;
+  onError?: (message: string) => void;
+  onSettled?: () => void;
+};
 
 export function useComparison() {
-  const [result, setResult] = useState<Comparison | null>(null);
-  const [error, setError] = useState<string>("");
   const [loading, setLoading] = useState<boolean>(false);
-  const [progress, setProgress] = useState<StreamEvent | null>(null);
+  const inFlight = useRef(false);
 
-  const submitComparison = useCallback(async (repoUrl: string, question: string): Promise<void> => {
-    setError("");
-    setResult(null);
-    setProgress(null);
+  const submitComparison = useCallback(
+    async (repoUrl: string, question: string, callbacks: ComparisonCallbacks = {}): Promise<void> => {
+      if (inFlight.current) return;
 
-    if (!repoUrl.trim()) {
-      setError("Enter a public GitHub repo link, like https://github.com/owner/repo.");
-      return;
-    }
-    if (!question.trim()) {
-      setError("Enter a question about the repository.");
-      return;
-    }
-
-    setLoading(true);
-    try {
-      await streamComparison(repoUrl, question, (streamEvent: StreamEvent) => {
-        if (streamEvent.type === "progress") {
-          setProgress(streamEvent);
-        } else if (streamEvent.type === "result") {
-          setResult(streamEvent.data);
-        } else if (streamEvent.type === "error") {
-          setError(errorMessage(streamEvent.detail, streamEvent.status));
-        }
-      });
-    } catch (err: unknown) {
-      let message = "Could not reach the server. Please check your network connection and try again.";
-      if (err instanceof Error) {
-        try {
-          const parsed = JSON.parse(err.message) as { detail?: unknown; status?: number };
-          if (parsed.detail || parsed.status) {
-            message = errorMessage(
-              parsed.detail as Parameters<typeof errorMessage>[0],
-              parsed.status
-            );
-          }
-        } catch {
-          // keep default network message
-        }
+      if (!repoUrl.trim()) {
+        callbacks.onError?.("Enter a public GitHub repo link, like https://github.com/owner/repo.");
+        callbacks.onSettled?.();
+        return;
       }
-      setError(message);
-    } finally {
-      setLoading(false);
-      setProgress(null);
-    }
-  }, []);
+      if (!question.trim()) {
+        callbacks.onError?.("Enter a question about the repository.");
+        callbacks.onSettled?.();
+        return;
+      }
 
-  const loadSavedComparison = useCallback((demo: Comparison): void => {
-    setError("");
-    setProgress(null);
-    setResult(demo);
-  }, []);
+      inFlight.current = true;
+      setLoading(true);
+      callbacks.onProgress?.(null);
 
-  return { result, error, loading, progress, submitComparison, loadSavedComparison };
+      try {
+        await streamComparison(repoUrl, question, (streamEvent: StreamEvent) => {
+          if (streamEvent.type === "progress") {
+            callbacks.onProgress?.(streamEvent);
+          } else if (streamEvent.type === "result") {
+            const comparison = streamEvent.data;
+            const simple = comparison.simple;
+            const codeAware = comparison.code_aware;
+            if (!simple.ok && !codeAware.ok) {
+              const messages = [simple, codeAware]
+                .map((side) =>
+                  side.ok ? "" : errorMessage(side.error, side.status)
+                )
+                .filter(Boolean);
+              callbacks.onError?.([...new Set(messages)].join(" "));
+            } else {
+              callbacks.onResult?.(comparison);
+            }
+          } else if (streamEvent.type === "error") {
+            callbacks.onError?.(errorMessage(streamEvent.detail, streamEvent.status));
+          }
+        });
+      } catch (err: unknown) {
+        let message =
+          "Could not reach the server. Please check your network connection and try again.";
+        if (err instanceof Error) {
+          try {
+            const parsed = JSON.parse(err.message) as { detail?: unknown; status?: number };
+            if (parsed.detail || parsed.status) {
+              message = errorMessage(
+                parsed.detail as Parameters<typeof errorMessage>[0],
+                parsed.status
+              );
+            }
+          } catch {
+            // keep default network message
+          }
+        }
+        callbacks.onError?.(message);
+      } finally {
+        inFlight.current = false;
+        setLoading(false);
+        callbacks.onProgress?.(null);
+        callbacks.onSettled?.();
+      }
+    },
+    []
+  );
+
+  return { loading, submitComparison };
 }

@@ -2,15 +2,22 @@ import type { StreamErrorEvent } from "../types.js";
 
 type ErrorDetail = StreamErrorEvent["detail"];
 
+function sanitizeQuotaMessage(message: string): string {
+  return message
+    .replace(/\bcompare mode uses\b/i, "A comparison uses")
+    .replace(/\btry a single answer or come back after midnight UTC\./i, "try again after midnight UTC.")
+    .replace(/\btry a single answer\b/gi, "try again later");
+}
+
 export function errorMessage(detail: ErrorDetail | undefined, status: number | undefined): string {
-  if (typeof detail === "string" && detail) return detail;
+  if (typeof detail === "string" && detail) return sanitizeQuotaMessage(detail);
   if (Array.isArray(detail)) {
     const messages: string[] = [];
     for (const item of detail) {
       const msg = typeof item === "string" ? item : (item as { msg?: string } | undefined)?.msg;
       if (typeof msg === "string" && msg) messages.push(msg);
     }
-    if (messages.length > 0) return messages.join(" ");
+    if (messages.length > 0) return sanitizeQuotaMessage(messages.join(" "));
   }
   if (status === 429) {
     return "Limit reached (429). Saved demos are free; please try again later.";

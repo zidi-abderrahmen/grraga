@@ -3,6 +3,7 @@ import { STRATEGIES, strategySide, type Strategy } from "../strategies.js";
 import { sideResult } from "../utils/comparisonFormatters.js";
 import type { Comparison, ComparisonSide } from "../types.js";
 import { ChevronDownIcon } from "./icons.js";
+import { CodeBlock } from "./CodeBlock.js";
 
 type Props = {
   comparison: Comparison;
@@ -67,26 +68,28 @@ function ChunkList({ strategy, side }: { strategy: Strategy; side: ComparisonSid
       ) : result.chunks.length === 0 ? (
         <p className="text-sm text-muted">No chunks were sent to the model.</p>
       ) : (
-        <ol className="flex flex-col gap-2">
+        <ol className="flex flex-col gap-3">
           {result.chunks.map((chunk) => (
-            <li key={`${chunk.label}-${chunk.path}-${chunk.start_line}`}>
-              <details className="group rounded-lg border border-border bg-surface">
-                <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2.5 font-mono text-xs text-fg-2 hover:text-fg">
-                  <ChevronDownIcon className="size-3.5 shrink-0 -rotate-90 text-muted transition-transform group-open:rotate-0" />
-                  <span className="text-muted">[{chunk.label}]</span>
-                  <span className="min-w-0 break-all text-fg">
-                    {chunk.path}:{chunk.start_line}–{chunk.end_line}
-                  </span>
-                  <span>{chunk.symbol ?? "(no symbol)"}</span>
-                  <span className="text-muted">score {chunk.score.toFixed(3)}</span>
-                  {chunk.truncated && (
-                    <span className="rounded border border-warning/40 px-1 text-warning">truncated</span>
-                  )}
-                </summary>
-                <pre className="max-h-96 overflow-auto border-t border-border bg-background p-3 font-mono text-xs leading-relaxed text-fg-2">
-                  <code>{chunk.text}</code>
-                </pre>
-              </details>
+            <li key={`${chunk.label}-${chunk.path}-${chunk.start_line}`} className="min-w-0">
+              <CodeBlock
+                code={chunk.text}
+                preClassName="max-h-96 overflow-y-auto"
+                header={
+                  <>
+                    <span className="text-muted">[{chunk.label}]</span>
+                    <span className="min-w-0 break-all text-fg">
+                      {chunk.path}:{chunk.start_line}–{chunk.end_line}
+                    </span>
+                    <span>{chunk.symbol ?? "(no symbol)"}</span>
+                    <span className="text-muted">score {chunk.score.toFixed(3)}</span>
+                    {chunk.truncated && (
+                      <span className="rounded border border-warning/40 px-1 text-warning">
+                        truncated
+                      </span>
+                    )}
+                  </>
+                }
+              />
             </li>
           ))}
         </ol>

@@ -3,6 +3,8 @@ import { errorMessage } from "../utils/errorMessage.js";
 import type { Strategy } from "../strategies.js";
 import type { ComparisonSide } from "../types.js";
 import { AlertIcon } from "./icons.js";
+import { CollapsibleWarning } from "./CollapsibleWarning.js";
+import { FormattedAnswer } from "./FormattedAnswer.js";
 
 type Props = {
   strategy: Strategy;
@@ -51,19 +53,16 @@ export function AnswerPanel({ strategy, side, showHeading = true }: Props) {
           )}
 
           {result.warnings?.length > 0 && (
-            <div role="alert" className="flex flex-col gap-1 rounded-lg bg-warning/10 p-3 text-sm text-warning">
-              <p className="font-medium">Warnings</p>
+            <CollapsibleWarning label={`Warnings (${result.warnings.length})`}>
               <ul className="flex list-disc flex-col gap-1 pl-5">
                 {result.warnings.map((warning, index) => (
                   <li key={index}>{warning}</li>
                 ))}
               </ul>
-            </div>
+            </CollapsibleWarning>
           )}
 
-          <div className="whitespace-pre-wrap break-words text-[15px] leading-relaxed text-fg">
-            {result.answer}
-          </div>
+          <FormattedAnswer answer={result.answer} />
 
           {result.usage && (
             <p className="border-t border-border pt-3 font-mono text-xs leading-relaxed text-muted">

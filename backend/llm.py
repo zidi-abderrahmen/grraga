@@ -115,6 +115,24 @@ def get_configured_model() -> str:
     return os.environ.get("GROQ_MODEL", "").strip()
 
 
+def get_active_model_info() -> tuple[str, str]:
+    """Return (model, provider) for the model the next call will try first."""
+    _load_dotenv()
+    groq_model = os.environ.get("GROQ_MODEL", "").strip()
+    groq_key = os.environ.get("GROQ_API_KEY", "").strip()
+    if groq_model and groq_key and not _fake_groq_429_enabled():
+        return groq_model, "groq"
+    openrouter_model = os.environ.get("OPENROUTER_MODEL", "").strip()
+    openrouter_key = os.environ.get("OPENROUTER_API_KEY", "").strip()
+    if openrouter_model and openrouter_key:
+        return openrouter_model, "openrouter"
+    if groq_model:
+        return groq_model, "groq"
+    if openrouter_model:
+        return openrouter_model, "openrouter"
+    return "", ""
+
+
 def _fake_groq_429_enabled() -> bool:
     _load_dotenv()
     return os.environ.get("GROQ_FAKE_429", "").strip() == "1"

@@ -1,3 +1,4 @@
+import { useId } from "react";
 import type { Comparison, StreamProgressEvent } from "../types.js";
 import { repoDisplayName } from "../utils/repoDisplayName.js";
 import { ComparisonProgress } from "./ComparisonProgress.js";
@@ -14,13 +15,15 @@ type Props = {
 };
 
 export function ComparisonTurn({ question, repoUrl, loading, progress, error, result }: Props) {
-  return (
-    <article aria-labelledby="turn-heading" className="flex flex-col gap-6">
-      <h1 id="turn-heading" className="sr-only">
-        Comparison for {repoDisplayName(repoUrl)}
-      </h1>
+  const headingId = useId();
 
-      <div className="flex justify-end">
+  return (
+    <article aria-labelledby={headingId} className="flex flex-col gap-6">
+      <h2 id={headingId} className="sr-only">
+        Comparison for {repoDisplayName(repoUrl)}
+      </h2>
+
+      <div className="question-appear flex justify-end">
         <div className="flex max-w-[min(85%,40rem)] flex-col gap-1 rounded-2xl rounded-br-md bg-raised px-4 py-3">
           <p className="font-mono text-xs text-muted">{repoDisplayName(repoUrl)}</p>
           <p className="whitespace-pre-wrap break-words text-[15px] leading-relaxed text-fg">
@@ -32,7 +35,10 @@ export function ComparisonTurn({ question, repoUrl, loading, progress, error, re
       {loading && <ComparisonProgress progress={progress} />}
 
       {error && (
-        <p role="alert" className="flex items-start gap-2.5 rounded-xl bg-error/10 p-4 text-sm leading-relaxed text-error">
+        <p
+          role="alert"
+          className="flex items-start gap-2.5 rounded-xl bg-error/10 p-4 text-sm leading-relaxed text-error"
+        >
           <AlertIcon className="mt-0.5 size-4 shrink-0" />
           {error}
         </p>

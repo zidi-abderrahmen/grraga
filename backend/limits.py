@@ -110,6 +110,14 @@ class DailyModelCallLimiter:
             self._prune(day)
             return max(0, self.limit - self._used.get((day, ip), 0))
 
+    def quota(self, ip: str) -> tuple[int, int, int]:
+        """Return (used, limit, remaining) for this visitor's UTC day."""
+        day = self._today()
+        with self._lock:
+            self._prune(day)
+            used = self._used.get((day, ip), 0)
+            return used, self.limit, max(0, self.limit - used)
+
     def global_remaining(self) -> int:
         day = self._today()
         with self._lock:
