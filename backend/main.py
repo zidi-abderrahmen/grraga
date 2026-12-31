@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import json
+import os
 from collections.abc import Iterator
 from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import PlainTextResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from .answer import (
@@ -38,12 +38,41 @@ from .search import (
 
 app = FastAPI(title="GitHub Repository RAG Assistant")
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+FRONTEND_ORIGIN = os.environ.get("FRONTEND_ORIGIN", "")
+DEV_ORIGINS = {"http://localhost:5173", "http://127.0.0.1:5173"}
+
+@app.middleware("http")
+async def origin_cors_middleware(request: Request, call_next):
+    origin = request.headers.get("origin", "")
+
+    if request.url.path == "/health":
+        allow_origin = "*"
+    elif origin in DEV_ORIGINS:
+        allow_origin = origin
+    elif FRONTEND_ORIGIN and origin == FRONTEND_ORIGIN:
+        allow_origin = origin
+    else:
+        allow_origin = None
+
+    if request.method == "OPTIONS":
+        if allow_origin:
+            return PlainTextResponse(
+                "OK",
+                status_code=200,
+                headers={
+                    "Access-Control-Allow-Origin": allow_origin,
+                    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+                    "Access-Control-Allow-Headers": "Content-Type",
+                    "Access-Control-Max-Age": "86400",
+                },
+            )
+        return PlainTextResponse("Forbidden", status_code=403)
+
+    response = await call_next(request)
+    if allow_origin:
+        response.headers["Access-Control-Allow-Origin"] = allow_origin
+        response.headers["Vary"] = "Origin"
+    return response
 
 
 class RepoRequest(BaseModel):
