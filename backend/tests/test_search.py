@@ -468,6 +468,61 @@ class SearchTests(unittest.TestCase):
             self.assertGreaterEqual(second["indexing"]["load_seconds"], 0.0)
             self.assertIn("download_seconds", second["indexing"]["timings"])
 
+    def test_code_aware_reuses_simple_embeddings_and_both_stay_cached(self):
+        clear_index_cache()
+        commit_url = "https://api.github.com/repos/acme/demo/commits?per_page=1"
+        meta_url = "https://api.github.com/repos/acme/demo"
+        tree_url = "https://api.github.com/repos/acme/demo/git/trees/main?recursive=1"
+        raw_url = "https://raw.githubusercontent.com/acme/demo/main/main.rs"
+        source = "fn main() {\n    println!(\"hi\");\n}\n"
+        responses = {
+            commit_url: [{"sha": "abc123"}],
+            meta_url: {"size": 10, "private": False, "default_branch": "main"},
+            tree_url: {
+                "truncated": False,
+                "tree": [
+                    {
+                        "path": "main.rs",
+                        "type": "blob",
+                        "size": len(source),
+                    }
+                ],
+            },
+        }
+        embed_calls = []
+
+        def embed_passages(texts):
+            embed_calls.append(list(texts))
+            return [[1.0, 0.0] for _ in texts]
+
+        kwargs = {
+            "fetch_json": FakeFetcher(responses),
+            "fetch_bytes": FakeFetcher({raw_url: source.encode()}),
+            "embed_passages": embed_passages,
+            "embed_query": lambda q: [1.0, 0.0],
+            "index_dir": None,
+        }
+        simple = search_repo(
+            "https://github.com/acme/demo", "what is main?", mode="simple", **kwargs
+        )
+        code_aware = search_repo(
+            "https://github.com/acme/demo", "what is main?", mode="code-aware", **kwargs
+        )
+        self.assertEqual(simple["indexing"]["source"], "built")
+        self.assertEqual(code_aware["indexing"]["source"], "built")
+        self.assertEqual(code_aware["chunk_count"], simple["chunk_count"])
+        self.assertEqual(code_aware["indexing"]["timings"]["embedding_seconds"], 0.0)
+        self.assertEqual(len(embed_calls), 1)
+        again_simple = search_repo(
+            "https://github.com/acme/demo", "what is main?", mode="simple", **kwargs
+        )
+        again_code = search_repo(
+            "https://github.com/acme/demo", "what is main?", mode="code-aware", **kwargs
+        )
+        self.assertEqual(again_simple["indexing"]["source"], "memory")
+        self.assertEqual(again_code["indexing"]["source"], "memory")
+        self.assertEqual(len(embed_calls), 1)
+
     def test_prebuilt_repo_loads_without_github_or_embeddings(self):
         clear_index_cache()
         with tempfile.TemporaryDirectory() as tmp:

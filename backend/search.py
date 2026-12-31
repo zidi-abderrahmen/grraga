@@ -40,7 +40,7 @@ MAX_QUESTION_LENGTH = 500
 TOP_K_DEFAULT = 5
 TOP_K_MAX = 10
 REQUEST_TIMEOUT_SECONDS = 15
-MAX_CACHED_REPOS = 1
+MAX_CACHED_REPOS = 4
 EMBED_BATCH_SIZE = 16
 DEFAULT_INDEX_DIR = Path(__file__).resolve().parent.parent / ".cache" / "indexes"
 PREBUILT_INDEX_DIR = Path(__file__).resolve().parent / "prebuilt_indexes"
@@ -232,21 +232,15 @@ def fetch_text_files(
     return texts
 
 
-def build_index(
+def _fetch_and_chunk(
     repo_url: str,
-    fetch_json: Callable[[str], Any] = _request_json,
-    fetch_bytes: Callable[[str], bytes | None] = _request_bytes,
-    embed_passages: Callable[[list[str]], list[list[float]]] | None = None,
-    chunk_lines: int = 40,
-    max_chunks: int = MAX_CHUNKS,
-    commit: str = "",
-    progress: Callable[[dict[str, Any]], None] | None = None,
-    embed_batch_size: int = EMBED_BATCH_SIZE,
-    mode: str = "simple",
-) -> RepoIndex:
-    validate_chunk_mode(mode)
-    if embed_batch_size <= 0:
-        raise ValueError("embed_batch_size must be positive")
+    fetch_json: Callable[[str], Any],
+    fetch_bytes: Callable[[str], bytes | None],
+    chunk_lines: int,
+    max_chunks: int,
+    progress: Callable[[dict[str, Any]], None] | None,
+    mode: str,
+) -> tuple[dict[str, Any], list[Chunk], float, float, list[str]]:
     warnings: list[str] = []
     download_start = time.perf_counter()
     _emit_progress(progress, "listing", "Fetching repository file list...")
@@ -288,7 +282,31 @@ def build_index(
             )
         chunks.extend(file_chunks)
     chunking_seconds = time.perf_counter() - chunk_start
+    return listing, chunks, download_seconds, chunking_seconds, warnings
 
+
+def _same_chunks(left: Sequence[Chunk], right: Sequence[Chunk]) -> bool:
+    if len(left) != len(right):
+        return False
+    return all(
+        (a.path, a.start_line, a.end_line, a.text, a.symbol)
+        == (b.path, b.start_line, b.end_line, b.text, b.symbol)
+        for a, b in zip(left, right)
+    )
+
+
+def _embed_index(
+    listing: dict[str, Any],
+    chunks: list[Chunk],
+    warnings: list[str],
+    download_seconds: float,
+    chunking_seconds: float,
+    embed_passages: Callable[[list[str]], list[list[float]]] | None,
+    commit: str,
+    progress: Callable[[dict[str, Any]], None] | None,
+    embed_batch_size: int,
+    mode: str,
+) -> RepoIndex:
     if embed_passages is None:
         from .embeddings import embed_passages as default_embed_passages
 
@@ -351,6 +369,44 @@ def build_index(
         commit=commit,
         timings=timings,
         mode=mode,
+    )
+
+
+def build_index(
+    repo_url: str,
+    fetch_json: Callable[[str], Any] = _request_json,
+    fetch_bytes: Callable[[str], bytes | None] = _request_bytes,
+    embed_passages: Callable[[list[str]], list[list[float]]] | None = None,
+    chunk_lines: int = 40,
+    max_chunks: int = MAX_CHUNKS,
+    commit: str = "",
+    progress: Callable[[dict[str, Any]], None] | None = None,
+    embed_batch_size: int = EMBED_BATCH_SIZE,
+    mode: str = "simple",
+) -> RepoIndex:
+    validate_chunk_mode(mode)
+    if embed_batch_size <= 0:
+        raise ValueError("embed_batch_size must be positive")
+    listing, chunks, download_seconds, chunking_seconds, warnings = _fetch_and_chunk(
+        repo_url,
+        fetch_json=fetch_json,
+        fetch_bytes=fetch_bytes,
+        chunk_lines=chunk_lines,
+        max_chunks=max_chunks,
+        progress=progress,
+        mode=mode,
+    )
+    return _embed_index(
+        listing,
+        chunks,
+        warnings,
+        download_seconds,
+        chunking_seconds,
+        embed_passages,
+        commit,
+        progress,
+        embed_batch_size,
+        mode,
     )
 
 
@@ -545,8 +601,9 @@ def _cached_prebuilt_index(
 
 def _cache_index(key: str, index: RepoIndex) -> None:
     with _cache_lock:
-        if len(_index_cache) >= MAX_CACHED_REPOS:
-            _index_cache.clear()
+        _index_cache.pop(key, None)
+        while len(_index_cache) >= MAX_CACHED_REPOS:
+            _index_cache.pop(next(iter(_index_cache)))
         _index_cache[key] = index
 
 
@@ -615,15 +672,80 @@ def get_index(
                 _cache_index(key, loaded)
                 return loaded, "disk", time.perf_counter() - start
 
-    index = build_index(
-        repo_url,
-        fetch_json=fetch_json,
-        fetch_bytes=fetch_bytes,
-        embed_passages=embed_passages,
-        commit=commit,
-        progress=progress,
-        mode=mode,
-    )
+    index: RepoIndex | None = None
+    if mode == "code-aware":
+        simple_key = f"{owner.lower()}/{repo.lower()}@{commit}:simple"
+        with _cache_lock:
+            simple_index = _index_cache.get(simple_key)
+        if simple_index is None and directory is not None:
+            simple_path = _index_file(directory, owner, repo, commit, mode="simple")
+            if simple_path.is_file():
+                try:
+                    simple_index = _load_index(simple_path, expected_commit=commit)
+                except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError):
+                    simple_index = None
+        if simple_index is not None:
+            listing, chunks, download_seconds, chunking_seconds, warnings = (
+                _fetch_and_chunk(
+                    repo_url,
+                    fetch_json=fetch_json,
+                    fetch_bytes=fetch_bytes,
+                    chunk_lines=40,
+                    max_chunks=MAX_CHUNKS,
+                    progress=progress,
+                    mode=mode,
+                )
+            )
+            if _same_chunks(chunks, simple_index.chunks):
+                _emit_progress(
+                    progress,
+                    "embedding",
+                    "Reusing simple embeddings for identical chunks...",
+                    len(chunks),
+                    len(chunks),
+                )
+                total_seconds = round(download_seconds + chunking_seconds, 4)
+                index = RepoIndex(
+                    owner=listing["owner"],
+                    repo=listing["repo"],
+                    default_branch=listing["default_branch"],
+                    file_count=listing["file_count"],
+                    chunks=simple_index.chunks,
+                    vectors=simple_index.vectors,
+                    warnings=warnings,
+                    commit=commit,
+                    timings={
+                        "download_seconds": round(download_seconds, 4),
+                        "chunking_seconds": round(chunking_seconds, 4),
+                        "embedding_seconds": 0.0,
+                        "total_seconds": total_seconds,
+                    },
+                    mode=mode,
+                )
+            else:
+                index = _embed_index(
+                    listing,
+                    chunks,
+                    warnings,
+                    download_seconds,
+                    chunking_seconds,
+                    embed_passages,
+                    commit,
+                    progress,
+                    EMBED_BATCH_SIZE,
+                    mode,
+                )
+
+    if index is None:
+        index = build_index(
+            repo_url,
+            fetch_json=fetch_json,
+            fetch_bytes=fetch_bytes,
+            embed_passages=embed_passages,
+            commit=commit,
+            progress=progress,
+            mode=mode,
+        )
     if directory is not None:
         try:
             _save_index(_index_file(directory, owner, repo, commit, mode=mode), index)
