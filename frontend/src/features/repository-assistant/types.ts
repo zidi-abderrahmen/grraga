@@ -69,6 +69,17 @@ export type SavedDemosResponse = {
   demos: SavedDemo[];
 };
 
+export type QuotaInfo = {
+  used: number;
+  limit: number;
+  remaining: number;
+};
+
+export type ActiveModelInfo = {
+  model: string;
+  provider: string;
+};
+
 export type StreamProgressEvent = {
   type: "progress";
   mode: string;

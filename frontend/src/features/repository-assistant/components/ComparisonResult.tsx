@@ -4,8 +4,8 @@ import { mergeSources } from "../utils/mergeSources.js";
 import type { Comparison } from "../types.js";
 import { AnswerComparison } from "./AnswerComparison.js";
 import { ChunkInspector } from "./ChunkInspector.js";
+import { CollapsibleWarning } from "./CollapsibleWarning.js";
 import { MergedSourceList } from "./MergedSourceList.js";
-import { AlertIcon } from "./icons.js";
 
 type Props = {
   comparison: Comparison;
@@ -46,10 +46,9 @@ export function ComparisonResult({ comparison }: Props) {
       )}
 
       {comparison.warning && (
-        <p role="alert" className="flex items-start gap-2 rounded-lg bg-warning/10 px-3 py-2.5 text-sm text-warning">
-          <AlertIcon className="mt-0.5 size-4 shrink-0" />
-          {comparison.warning}
-        </p>
+        <CollapsibleWarning label="Warning">
+          <p>{comparison.warning}</p>
+        </CollapsibleWarning>
       )}
 
       <AnswerComparison comparison={comparison} />

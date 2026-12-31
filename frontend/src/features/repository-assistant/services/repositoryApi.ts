@@ -1,4 +1,9 @@
-import type { SavedDemosResponse, StreamEvent } from "../types.js";
+import type {
+  ActiveModelInfo,
+  QuotaInfo,
+  SavedDemosResponse,
+  StreamEvent,
+} from "../types.js";
 
 const API_BASE_URL = __API_BASE_URL__.replace(/\/+$/, "");
 
@@ -7,6 +12,39 @@ export async function fetchSavedDemos(): Promise<SavedDemosResponse | null> {
   if (!response.ok) return null;
   const data: SavedDemosResponse = await response.json();
   return data;
+}
+
+export async function fetchQuota(): Promise<QuotaInfo | null> {
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/repo/quota`);
+    if (!response.ok) return null;
+    const data = (await response.json()) as Partial<QuotaInfo>;
+    if (
+      typeof data.used !== "number" ||
+      typeof data.limit !== "number" ||
+      typeof data.remaining !== "number"
+    ) {
+      return null;
+    }
+    return { used: data.used, limit: data.limit, remaining: data.remaining };
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchActiveModel(): Promise<ActiveModelInfo | null> {
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/repo/model`);
+    if (!response.ok) return null;
+    const data = (await response.json()) as Partial<ActiveModelInfo>;
+    if (typeof data.model !== "string" || !data.model.trim()) return null;
+    return {
+      model: data.model,
+      provider: typeof data.provider === "string" ? data.provider : "",
+    };
+  } catch {
+    return null;
+  }
 }
 
 export async function streamComparison(

@@ -306,6 +306,39 @@ class EndpointLimitTests(unittest.TestCase):
             )
             self.assertEqual(exhausted.status_code, 429)
 
+    def test_quota_endpoint_reports_used_limit_and_remaining_per_visitor(self):
+        ip = "203.0.113.40"
+        with self.compare_patch:
+            response = self.client.post(
+                "/api/repo/compare",
+                json={
+                    "repo_url": "https://github.com/acme/demo",
+                    "question": "where?",
+                },
+                headers=self._headers(ip),
+            )
+            self.assertEqual(response.status_code, 200)
+
+        quota = self.client.get("/api/repo/quota", headers=self._headers(ip))
+        self.assertEqual(quota.status_code, 200)
+        self.assertEqual(
+            quota.json(),
+            {
+                "used": 2,
+                "limit": DAILY_MODEL_CALL_LIMIT,
+                "remaining": DAILY_MODEL_CALL_LIMIT - 2,
+            },
+        )
+
+        other = self.client.get(
+            "/api/repo/quota", headers=self._headers("203.0.113.41")
+        )
+        self.assertEqual(other.status_code, 200)
+        self.assertEqual(
+            other.json(),
+            {"used": 0, "limit": DAILY_MODEL_CALL_LIMIT, "remaining": DAILY_MODEL_CALL_LIMIT},
+        )
+
     def test_bad_link_does_not_spend_a_model_call(self):
         ip = "203.0.113.30"
         with mock.patch(
