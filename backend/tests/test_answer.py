@@ -543,10 +543,10 @@ class ActiveModelEndpointTests(unittest.TestCase):
             os.environ,
             {
                 "GROQ_MODEL": "configured-groq-model",
-                "GROQ_API_KEY": "test-key",
+                "GROQ_API_KEY": "secret-groq-key",
                 "GROQ_FAKE_429": "",
                 "OPENROUTER_MODEL": "fallback-model",
-                "OPENROUTER_API_KEY": "fallback-key",
+                "OPENROUTER_API_KEY": "secret-openrouter-key",
             },
         ):
             response = client.get("/api/repo/model")
@@ -555,6 +555,9 @@ class ActiveModelEndpointTests(unittest.TestCase):
             response.json(),
             {"model": "configured-groq-model", "provider": "groq"},
         )
+        self.assertEqual(set(response.json()), {"model", "provider"})
+        self.assertNotIn("secret-groq-key", response.text)
+        self.assertNotIn("secret-openrouter-key", response.text)
 
     def test_reports_openrouter_when_groq_is_disabled_by_local_429_switch(self):
         client = TestClient(main_module.app)
@@ -562,10 +565,10 @@ class ActiveModelEndpointTests(unittest.TestCase):
             os.environ,
             {
                 "GROQ_MODEL": "configured-groq-model",
-                "GROQ_API_KEY": "test-key",
+                "GROQ_API_KEY": "secret-groq-key",
                 "GROQ_FAKE_429": "1",
                 "OPENROUTER_MODEL": "fallback-model",
-                "OPENROUTER_API_KEY": "fallback-key",
+                "OPENROUTER_API_KEY": "secret-openrouter-key",
             },
         ):
             response = client.get("/api/repo/model")
@@ -574,6 +577,8 @@ class ActiveModelEndpointTests(unittest.TestCase):
             response.json(),
             {"model": "fallback-model", "provider": "openrouter"},
         )
+        self.assertNotIn("secret-groq-key", response.text)
+        self.assertNotIn("secret-openrouter-key", response.text)
 
 
 class CompareTests(unittest.TestCase):
