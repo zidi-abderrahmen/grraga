@@ -6,6 +6,7 @@ import copy
 import gzip
 import json
 import queue
+import re
 import threading
 from pathlib import Path
 from typing import Any, Callable, Iterator
@@ -39,6 +40,14 @@ from .search import (
 _USAGE_KEYS = ("prompt_tokens", "completion_tokens", "total_tokens")
 COMPARE_SIDES = (("simple", "simple"), ("code-aware", "code_aware"))
 SAVED_COMPARE_DIR = Path(__file__).resolve().parent / "prebuilt_compare"
+_CITATION_MARKER_RE = re.compile(r"【\s*(\d+)\s*†[^】]*】")
+
+
+def normalize_citations(answer: str) -> str:
+    """Convert provider-style 【n†Lx-Ly】 markers to plain [n] citations."""
+    if not isinstance(answer, str):
+        return answer
+    return _CITATION_MARKER_RE.sub(r"[\1]", answer)
 
 
 def _model_identity(result: Any) -> tuple[str, str]:
@@ -169,6 +178,7 @@ def _answer_from_prepared(
     )
     if not isinstance(answer, str) or not answer.strip():
         raise LLMError("The model returned an empty answer.")
+    answer = normalize_citations(answer)
 
     response = response_metadata(index, source, load_seconds)
     if truncated:

@@ -9,7 +9,7 @@ from unittest import mock
 from fastapi.testclient import TestClient
 
 from backend import main as main_module
-from backend.answer import answer_repo, compare_repo
+from backend.answer import answer_repo, compare_repo, normalize_citations
 from backend.limits import limiter
 from backend.repo import RepoNotFound
 from backend.search import RepoTooManyChunks, SearchInputError, clear_index_cache
@@ -25,6 +25,7 @@ from backend.llm import (
     call_groq,
     call_llm,
     estimate_request_tokens,
+    is_test_file,
 )
 
 
@@ -82,6 +83,67 @@ class BuildMessagesTests(unittest.TestCase):
             estimate_request_tokens(messages, max_answer_tokens=MAX_ANSWER_TOKENS),
             MAX_REQUEST_TOKENS,
         )
+
+    def test_test_files_are_marked_and_prompt_warns_about_mocked_behavior(self):
+        chunks = [
+            {
+                "path": "tests/test_app.py",
+                "start_line": 1,
+                "end_line": 10,
+                "score": 0.9,
+                "text": "def test_mock():\n    return 'fake'\n",
+            },
+            {
+                "path": "src/app.py",
+                "start_line": 1,
+                "end_line": 10,
+                "score": 0.8,
+                "text": "def real():\n    return 'real'\n",
+            },
+        ]
+        messages, _ = build_messages("How does it work?", chunks)
+        system = messages[0]["content"].lower()
+        user = messages[1]["content"]
+        self.assertIn("[1] tests/test_app.py:1-10 (test file)", user)
+        self.assertIn("[2] src/app.py:1-10\n", user)
+        self.assertIn("never use other citation formats", system)
+        self.assertIn("mocked", system)
+        self.assertIn("production behavior", system)
+
+    def test_test_file_detection_patterns(self):
+        for path in (
+            "tests/test_app.py",
+            "src/test/java/App.java",
+            "src/AppTest.java",
+            "web/app.test.ts",
+            "pkg/foo_test.go",
+            "spec/app_spec.rb",
+        ):
+            with self.subTest(path=path):
+                self.assertTrue(is_test_file(path))
+        for path in (
+            "src/app.py",
+            "src/latest.py",
+            "app/src/main/java/App.java",
+            "web/src/app.ts",
+        ):
+            with self.subTest(path=path):
+                self.assertFalse(is_test_file(path))
+
+
+class CitationTests(unittest.TestCase):
+    def test_converts_provider_citation_markers_to_bracketed_numbers(self):
+        self.assertEqual(
+            normalize_citations("See 【1†L2-L4】 and 【2†L5】."),
+            "See [1] and [2].",
+        )
+        self.assertEqual(
+            normalize_citations("Keep [1] and convert 【 3 † L9-L10 】."),
+            "Keep [1] and convert [3].",
+        )
+
+    def test_leaves_regular_citations_unchanged(self):
+        self.assertEqual(normalize_citations("Use [1][2]."), "Use [1][2].")
 
 
 class GroqCallTests(unittest.TestCase):
@@ -432,6 +494,17 @@ class AnswerRepoTests(unittest.TestCase):
         )
         self.assertEqual(result["provider"], "openrouter")
         self.assertEqual(result["model"], "openrouter-model")
+
+    def test_answer_repo_converts_citation_markers_in_answer(self):
+        result, _ = self._run_answer(
+            GroqResult(
+                answer="The answer is in 【1†L1-L2】.",
+                finish_reason="stop",
+                truncated=False,
+                usage={"prompt_tokens": 100, "completion_tokens": 20, "total_tokens": 120},
+            )
+        )
+        self.assertEqual(result["answer"], "The answer is in [1].")
 
     def test_answer_repo_warns_when_answer_is_cut_off(self):
         result, _ = self._run_answer(
