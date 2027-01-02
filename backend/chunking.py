@@ -449,6 +449,187 @@ def _chunk_python_tree(
     return chunks
 
 
+JAVA_TYPE_NODES = {
+    "class_declaration",
+    "interface_declaration",
+    "enum_declaration",
+    "record_declaration",
+    "annotation_type_declaration",
+}
+JAVA_METHOD_NODES = {
+    "method_declaration",
+    "constructor_declaration",
+    "compact_constructor_declaration",
+    "annotation_type_element_declaration",
+}
+
+
+@lru_cache(maxsize=1)
+def _java_parser():
+    import tree_sitter_java
+    from tree_sitter import Language, Parser
+
+    return Parser(Language(tree_sitter_java.language()))
+
+
+def _java_node_name(node) -> str:
+    name_node = node.child_by_field_name("name")
+    if name_node is None:
+        return ""
+    return name_node.text.decode("utf-8", errors="replace").strip()
+
+
+def _java_is_javadoc(node) -> bool:
+    if node.type != "block_comment":
+        return False
+    text = node.text.decode("utf-8", errors="replace").lstrip()
+    return text.startswith("/**")
+
+
+def _java_leading_start(
+    children: list, index: int, node_start_row: int, lines: list[str]
+) -> int:
+    """Include immediately preceding Javadoc/comments with a declaration."""
+    start_row = node_start_row
+    position = index - 1
+    while position >= 0 and children[position].type in {
+        "line_comment",
+        "block_comment",
+    }:
+        comment = children[position]
+        comment_start = comment.start_point.row
+        comment_end = comment.end_point.row
+        if comment_end + 1 > start_row:
+            break
+        if any(line.strip() for line in lines[comment_end + 1 : start_row]):
+            break
+        adjacent = comment_end + 1 == start_row
+        if not (_java_is_javadoc(comment) or adjacent):
+            break
+        start_row = comment_start
+        position -= 1
+    return start_row
+
+
+def _java_method_nodes(body, lines: list[str]) -> list[tuple[object, int]]:
+    methods: list[tuple[object, int]] = []
+    if body is None:
+        return methods
+    children = list(body.children)
+    for index, child in enumerate(children):
+        if child.type == "enum_body_declarations":
+            declarations = list(child.children)
+            for decl_index, item in enumerate(declarations):
+                if item.type in JAVA_METHOD_NODES:
+                    methods.append(
+                        (
+                            item,
+                            _java_leading_start(
+                                declarations,
+                                decl_index,
+                                item.start_point.row,
+                                lines,
+                            ),
+                        )
+                    )
+        elif child.type in JAVA_METHOD_NODES:
+            methods.append(
+                (
+                    child,
+                    _java_leading_start(children, index, child.start_point.row, lines),
+                )
+            )
+    return methods
+
+
+def _java_emit_type(
+    path: str,
+    lines: list[str],
+    node,
+    leading_start: int,
+    symbol_prefix: str,
+    max_chars: int,
+) -> list[Chunk]:
+    name = _java_node_name(node) or "type"
+    symbol = f"{symbol_prefix}.{name}" if symbol_prefix else name
+    end_row = _node_end_row(node)
+    whole = _make_chunk(path, lines, leading_start, end_row, symbol)
+    if whole is None:
+        return []
+    if len(whole.text) <= max_chars:
+        return [whole]
+
+    body = node.child_by_field_name("body")
+    methods = _java_method_nodes(body, lines)
+    if not methods:
+        return _split_lines_safe(path, lines, leading_start, end_row, symbol, max_chars)
+
+    chunks: list[Chunk] = []
+    cursor = leading_start
+    for method, method_start in methods:
+        method_end = _node_end_row(method)
+        if method_start > cursor:
+            chunks.extend(
+                _split_lines_safe(
+                    path, lines, cursor, method_start - 1, symbol, max_chars
+                )
+            )
+        method_name = _java_node_name(method) or name
+        method_symbol = f"{symbol}.{method_name}" if method_name else symbol
+        chunks.extend(
+            _split_lines_safe(
+                path, lines, method_start, method_end, method_symbol, max_chars
+            )
+        )
+        cursor = max(cursor, method_end + 1)
+    if cursor <= end_row:
+        chunks.extend(
+            _split_lines_safe(path, lines, cursor, end_row, symbol, max_chars)
+        )
+    return chunks
+
+
+def _chunk_java_tree(
+    path: str, lines: list[str], max_chars: int
+) -> list[Chunk] | None:
+    try:
+        parser = _java_parser()
+        source = "\n".join(lines).encode("utf-8")
+        tree = parser.parse(source)
+    except Exception:
+        return None
+    root = tree.root_node
+    if root.has_error:
+        return None
+
+    root_children = list(root.children)
+    chunks: list[Chunk] = []
+    cursor = 0
+    for index, child in enumerate(root_children):
+        if child.type not in JAVA_TYPE_NODES:
+            continue
+        leading_start = _java_leading_start(
+            root_children, index, child.start_point.row, lines
+        )
+        if leading_start > cursor:
+            chunks.extend(
+                _split_lines_safe(
+                    path, lines, cursor, leading_start - 1, "module", max_chars
+                )
+            )
+        chunks.extend(
+            _java_emit_type(path, lines, child, leading_start, "", max_chars)
+        )
+        cursor = max(cursor, _node_end_row(child) + 1)
+    if cursor < len(lines):
+        chunks.extend(
+            _split_lines_safe(
+                path, lines, cursor, len(lines) - 1, "module", max_chars
+            )
+        )
+    return chunks
+
+
 def chunk_text_code_aware(
     path: str,
     text: str,
@@ -456,17 +637,31 @@ def chunk_text_code_aware(
     max_chunks: int | None = MAX_CHUNKS,
     max_chars: int = MAX_CODE_CHUNK_CHARS,
 ) -> list[Chunk]:
-    """Split Python with Tree-sitter; fall back to simple splitting otherwise."""
-    if not path.lower().endswith((".py", ".pyi")) or max_chars <= 0:
-        return chunk_text(path, text, chunk_lines=chunk_lines, max_chunks=max_chunks)
-    if max_chunks is not None and max_chunks <= 0:
-        return []
-
-    lines = text.splitlines()
-    chunks = _chunk_python_tree(path, lines, max_chars)
-    if chunks is None:
-        return chunk_text(path, text, chunk_lines=chunk_lines, max_chunks=max_chunks)
-    chunks = _merge_small_chunks(path, lines, chunks, max_chars)
-    if max_chunks is not None:
-        return chunks[:max_chunks]
-    return chunks
+    """Split Python/Java with Tree-sitter; fall back to simple splitting."""
+    lower_path = path.lower()
+    if lower_path.endswith((".py", ".pyi")) and max_chars > 0:
+        if max_chunks is not None and max_chunks <= 0:
+            return []
+        lines = text.splitlines()
+        chunks = _chunk_python_tree(path, lines, max_chars)
+        if chunks is None:
+            return chunk_text(
+                path, text, chunk_lines=chunk_lines, max_chunks=max_chunks
+            )
+        chunks = _merge_small_chunks(path, lines, chunks, max_chars)
+        if max_chunks is not None:
+            return chunks[:max_chunks]
+        return chunks
+    if lower_path.endswith(".java") and max_chars > 0:
+        if max_chunks is not None and max_chunks <= 0:
+            return []
+        lines = text.splitlines()
+        chunks = _chunk_java_tree(path, lines, max_chars)
+        if chunks is None:
+            return chunk_text(
+                path, text, chunk_lines=chunk_lines, max_chunks=max_chunks
+            )
+        if max_chunks is not None:
+            return chunks[:max_chunks]
+        return chunks
+    return chunk_text(path, text, chunk_lines=chunk_lines, max_chunks=max_chunks)
