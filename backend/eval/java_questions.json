@@ -1,0 +1,160 @@
+{
+  "repo_url": "https://github.com/itisaarjan/LibraryManagementSystem",
+  "repo": "itisaarjan/LibraryManagementSystem",
+  "commit": "8434372f05f5ac54dedebcfdca269aea59f85ce2",
+  "questions_written_at": "2027-01-02",
+  "top_k": 5,
+  "question_count": 10,
+  "evaluation_notes": {
+    "purpose": "Method-level and multi-method retrieval benchmark for a Java repository RAG system.",
+    "legacy_compatibility": "expected_method and match_name are retained for existing evaluators.",
+    "multi_method_evaluation": "For questions with require_all_methods=true, the evaluator should count a hit only when every entry in expected_methods is retrieved within top_k. The question rank should be the rank at which the last required method is retrieved.",
+    "scope": "These questions evaluate retrieval targets. They do not, by themselves, measure answer correctness or hallucination rate."
+  },
+  "questions": [
+    {
+      "id": "q01-register-book",
+      "question": "How does Library.registerBook() insert a book into the books table, bind its values to the prepared statement, and handle a null publication date?",
+      "expected_file": "src/main/java/org/example/Library.java",
+      "expected_method": "Library.registerBook",
+      "expected_methods": [
+        "Library.registerBook"
+      ],
+      "match_name": "registerBook",
+      "match_names": [
+        "registerBook"
+      ],
+      "require_all_methods": true
+    },
+    {
+      "id": "q02-get-book-isbn",
+      "question": "How does getBookByISBN() query the books table and map a matching ResultSet row into a Book object?",
+      "expected_file": "src/main/java/org/example/Library.java",
+      "expected_method": "Library.getBookByISBN",
+      "expected_methods": [
+        "Library.getBookByISBN"
+      ],
+      "match_name": "getBookByISBN",
+      "match_names": [
+        "getBookByISBN"
+      ],
+      "require_all_methods": true
+    },
+    {
+      "id": "q03-get-book-name",
+      "question": "How does searching by book name differ from searching by ISBN, in terms of the SQL condition and the Book object returned?",
+      "expected_file": "src/main/java/org/example/Library.java",
+      "expected_method": "Library.getBookByName",
+      "expected_methods": [
+        "Library.getBookByISBN",
+        "Library.getBookByName"
+      ],
+      "match_name": "getBookByName",
+      "match_names": [
+        "getBookByISBN",
+        "getBookByName"
+      ],
+      "require_all_methods": true,
+      "evaluation_note": "This is a multi-method question. A valid retrieval hit requires both methods, not only getBookByName()."
+    },
+    {
+      "id": "q04-register-user",
+      "question": "How does registerUser() insert a user account, and how is the user's initial library_score value set?",
+      "expected_file": "src/main/java/org/example/Library.java",
+      "expected_method": "Library.registerUser",
+      "expected_methods": [
+        "Library.registerUser"
+      ],
+      "match_name": "registerUser",
+      "match_names": [
+        "registerUser"
+      ],
+      "require_all_methods": true
+    },
+    {
+      "id": "q05-reserve-book",
+      "question": "How does reserveBook() verify that a user exists and that a book is currently owned by the library before assigning it to that user?",
+      "expected_file": "src/main/java/org/example/Library.java",
+      "expected_method": "Library.reserveBook",
+      "expected_methods": [
+        "Library.reserveBook"
+      ],
+      "match_name": "reserveBook",
+      "match_names": [
+        "reserveBook"
+      ],
+      "require_all_methods": true
+    },
+    {
+      "id": "q06-return-book",
+      "question": "How does returnBook() change a book's owner back to the library, and what determines whether it returns true or false?",
+      "expected_file": "src/main/java/org/example/Library.java",
+      "expected_method": "Library.returnBook",
+      "expected_methods": [
+        "Library.returnBook"
+      ],
+      "match_name": "returnBook",
+      "match_names": [
+        "returnBook"
+      ],
+      "require_all_methods": true
+    },
+    {
+      "id": "q07-db-instance",
+      "question": "How does getInstance() lazily create and reuse the shared DBConnection instance?",
+      "expected_file": "src/main/java/org/example/DBConnection.java",
+      "expected_method": "DBConnection.getInstance",
+      "expected_methods": [
+        "DBConnection.getInstance"
+      ],
+      "match_name": "getInstance",
+      "match_names": [
+        "getInstance"
+      ],
+      "require_all_methods": true,
+      "evaluation_note": "The wording avoids implying that the implementation is thread-safe."
+    },
+    {
+      "id": "q08-db-connect",
+      "question": "How does connect() start the PostgreSQL container and use its JDBC URL to establish a Connection, and what happens when a connection already exists?",
+      "expected_file": "src/main/java/org/example/DBConnection.java",
+      "expected_method": "DBConnection.connect",
+      "expected_methods": [
+        "DBConnection.connect"
+      ],
+      "match_name": "connect",
+      "match_names": [
+        "connect"
+      ],
+      "require_all_methods": true
+    },
+    {
+      "id": "q09-db-init-schema",
+      "question": "How does initSchema() create the books and users tables, and what key columns are defined for each table?",
+      "expected_file": "src/main/java/org/example/DBConnection.java",
+      "expected_method": "DBConnection.initSchema",
+      "expected_methods": [
+        "DBConnection.initSchema"
+      ],
+      "match_name": "initSchema",
+      "match_names": [
+        "initSchema"
+      ],
+      "require_all_methods": true
+    },
+    {
+      "id": "q10-main-cli",
+      "question": "How does Main.main() initialize the library database and run the interactive menu that dispatches user registration, book reservation, book return, and book searches?",
+      "expected_file": "src/main/java/org/example/Main.java",
+      "expected_method": "Main.main",
+      "expected_methods": [
+        "Main.main"
+      ],
+      "match_name": "main",
+      "match_names": [
+        "main"
+      ],
+      "require_all_methods": true
+    }
+  ]
+}

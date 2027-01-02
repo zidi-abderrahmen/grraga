@@ -1,0 +1,1798 @@
+{
+  "repo_url": "https://github.com/itisaarjan/LibraryManagementSystem",
+  "repo": "itisaarjan/LibraryManagementSystem",
+  "commit": "8434372f05f5ac54dedebcfdca269aea59f85ce2",
+  "questions_written_at": "2027-01-02",
+  "run_at": "2027-01-02",
+  "retrieval_model": "BAAI/bge-small-en-v1.5",
+  "llm_used": false,
+  "top_k": 5,
+  "question_count": 10,
+  "modes": {
+    "simple": {
+      "hits": 7,
+      "total": 10,
+      "hit_rate": 0.7,
+      "mrr": 0.6,
+      "questions": [
+        {
+          "id": "q01-register-book",
+          "question": "How does Library.registerBook() insert a book into the books table, bind its values to the prepared statement, and handle a null publication date?",
+          "expected_file": "src/main/java/org/example/Library.java",
+          "expected_method": "Library.registerBook",
+          "expected_methods": [
+            "Library.registerBook"
+          ],
+          "require_all_methods": true,
+          "hit": true,
+          "rank": 2,
+          "overall_rank": 2,
+          "method_ranks": {
+            "Library.registerBook": 2
+          },
+          "method_overall_ranks": {
+            "Library.registerBook": 2
+          },
+          "matching_chunks": [
+            {
+              "rank": 2,
+              "path": "src/main/java/org/example/Library.java",
+              "start_line": 1,
+              "end_line": 40,
+              "symbol": "",
+              "score": 0.840609,
+              "matched_methods": [
+                "Library.registerBook"
+              ]
+            }
+          ],
+          "top_5": [
+            {
+              "rank": 1,
+              "path": "src/test/java/org/example/LibraryTest.java",
+              "start_line": 41,
+              "end_line": 80,
+              "symbol": "",
+              "score": 0.844369,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 2,
+              "path": "src/main/java/org/example/Library.java",
+              "start_line": 1,
+              "end_line": 40,
+              "symbol": "",
+              "score": 0.840609,
+              "matches_expected": true,
+              "matched_methods": [
+                "Library.registerBook"
+              ]
+            },
+            {
+              "rank": 3,
+              "path": "src/test/java/org/example/LibraryTest.java",
+              "start_line": 121,
+              "end_line": 160,
+              "symbol": "",
+              "score": 0.782766,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 4,
+              "path": "src/main/java/org/example/Library.java",
+              "start_line": 121,
+              "end_line": 160,
+              "symbol": "",
+              "score": 0.768312,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 5,
+              "path": "src/main/java/org/example/Library.java",
+              "start_line": 41,
+              "end_line": 80,
+              "symbol": "",
+              "score": 0.75955,
+              "matches_expected": false,
+              "matched_methods": []
+            }
+          ]
+        },
+        {
+          "id": "q02-get-book-isbn",
+          "question": "How does getBookByISBN() query the books table and map a matching ResultSet row into a Book object?",
+          "expected_file": "src/main/java/org/example/Library.java",
+          "expected_method": "Library.getBookByISBN",
+          "expected_methods": [
+            "Library.getBookByISBN"
+          ],
+          "require_all_methods": true,
+          "hit": false,
+          "rank": null,
+          "overall_rank": 11,
+          "method_ranks": {
+            "Library.getBookByISBN": null
+          },
+          "method_overall_ranks": {
+            "Library.getBookByISBN": 11
+          },
+          "matching_chunks": [
+            {
+              "rank": 11,
+              "path": "src/main/java/org/example/Library.java",
+              "start_line": 41,
+              "end_line": 80,
+              "symbol": "",
+              "score": 0.717298,
+              "matched_methods": [
+                "Library.getBookByISBN"
+              ]
+            }
+          ],
+          "top_5": [
+            {
+              "rank": 1,
+              "path": "src/main/java/org/example/Library.java",
+              "start_line": 81,
+              "end_line": 120,
+              "symbol": "",
+              "score": 0.755945,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 2,
+              "path": "src/main/java/org/example/Library.java",
+              "start_line": 161,
+              "end_line": 181,
+              "symbol": "",
+              "score": 0.753534,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 3,
+              "path": "src/main/java/org/example/Library.java",
+              "start_line": 1,
+              "end_line": 40,
+              "symbol": "",
+              "score": 0.749946,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 4,
+              "path": "src/main/java/org/example/Library.java",
+              "start_line": 121,
+              "end_line": 160,
+              "symbol": "",
+              "score": 0.744578,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 5,
+              "path": "src/test/java/org/example/LibraryTest.java",
+              "start_line": 121,
+              "end_line": 160,
+              "symbol": "",
+              "score": 0.742356,
+              "matches_expected": false,
+              "matched_methods": []
+            }
+          ]
+        },
+        {
+          "id": "q03-get-book-name",
+          "question": "How does searching by book name differ from searching by ISBN, in terms of the SQL condition and the Book object returned?",
+          "expected_file": "src/main/java/org/example/Library.java",
+          "expected_method": "Library.getBookByName",
+          "expected_methods": [
+            "Library.getBookByISBN",
+            "Library.getBookByName"
+          ],
+          "require_all_methods": true,
+          "hit": false,
+          "rank": null,
+          "overall_rank": 8,
+          "method_ranks": {
+            "Library.getBookByISBN": null,
+            "Library.getBookByName": 3
+          },
+          "method_overall_ranks": {
+            "Library.getBookByISBN": 8,
+            "Library.getBookByName": 3
+          },
+          "matching_chunks": [
+            {
+              "rank": 3,
+              "path": "src/main/java/org/example/Library.java",
+              "start_line": 81,
+              "end_line": 120,
+              "symbol": "",
+              "score": 0.756129,
+              "matched_methods": [
+                "Library.getBookByName"
+              ]
+            },
+            {
+              "rank": 8,
+              "path": "src/main/java/org/example/Library.java",
+              "start_line": 41,
+              "end_line": 80,
+              "symbol": "",
+              "score": 0.722136,
+              "matched_methods": [
+                "Library.getBookByISBN"
+              ]
+            }
+          ],
+          "top_5": [
+            {
+              "rank": 1,
+              "path": "src/main/java/org/example/Library.java",
+              "start_line": 161,
+              "end_line": 181,
+              "symbol": "",
+              "score": 0.785873,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 2,
+              "path": "src/test/java/org/example/LibraryTest.java",
+              "start_line": 201,
+              "end_line": 205,
+              "symbol": "",
+              "score": 0.764148,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 3,
+              "path": "src/main/java/org/example/Library.java",
+              "start_line": 81,
+              "end_line": 120,
+              "symbol": "",
+              "score": 0.756129,
+              "matches_expected": true,
+              "matched_methods": [
+                "Library.getBookByName"
+              ]
+            },
+            {
+              "rank": 4,
+              "path": "src/test/java/org/example/LibraryTest.java",
+              "start_line": 81,
+              "end_line": 120,
+              "symbol": "",
+              "score": 0.741144,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 5,
+              "path": "src/main/java/org/example/Main.java",
+              "start_line": 81,
+              "end_line": 101,
+              "symbol": "",
+              "score": 0.738322,
+              "matches_expected": false,
+              "matched_methods": []
+            }
+          ]
+        },
+        {
+          "id": "q04-register-user",
+          "question": "How does registerUser() insert a user account, and how is the user's initial library_score value set?",
+          "expected_file": "src/main/java/org/example/Library.java",
+          "expected_method": "Library.registerUser",
+          "expected_methods": [
+            "Library.registerUser"
+          ],
+          "require_all_methods": true,
+          "hit": false,
+          "rank": null,
+          "overall_rank": 13,
+          "method_ranks": {
+            "Library.registerUser": null
+          },
+          "method_overall_ranks": {
+            "Library.registerUser": 13
+          },
+          "matching_chunks": [
+            {
+              "rank": 13,
+              "path": "src/main/java/org/example/Library.java",
+              "start_line": 81,
+              "end_line": 120,
+              "symbol": "",
+              "score": 0.595945,
+              "matched_methods": [
+                "Library.registerUser"
+              ]
+            }
+          ],
+          "top_5": [
+            {
+              "rank": 1,
+              "path": "src/test/java/org/example/LibraryTest.java",
+              "start_line": 121,
+              "end_line": 160,
+              "symbol": "",
+              "score": 0.736747,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 2,
+              "path": "src/main/java/org/example/Library.java",
+              "start_line": 121,
+              "end_line": 160,
+              "symbol": "",
+              "score": 0.71478,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 3,
+              "path": "src/main/java/org/example/Main.java",
+              "start_line": 41,
+              "end_line": 80,
+              "symbol": "",
+              "score": 0.694768,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 4,
+              "path": "src/main/java/org/example/Library.java",
+              "start_line": 1,
+              "end_line": 40,
+              "symbol": "",
+              "score": 0.691789,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 5,
+              "path": "src/main/java/org/example/Main.java",
+              "start_line": 1,
+              "end_line": 40,
+              "symbol": "",
+              "score": 0.686224,
+              "matches_expected": false,
+              "matched_methods": []
+            }
+          ]
+        },
+        {
+          "id": "q05-reserve-book",
+          "question": "How does reserveBook() verify that a user exists and that a book is currently owned by the library before assigning it to that user?",
+          "expected_file": "src/main/java/org/example/Library.java",
+          "expected_method": "Library.reserveBook",
+          "expected_methods": [
+            "Library.reserveBook"
+          ],
+          "require_all_methods": true,
+          "hit": true,
+          "rank": 2,
+          "overall_rank": 2,
+          "method_ranks": {
+            "Library.reserveBook": 2
+          },
+          "method_overall_ranks": {
+            "Library.reserveBook": 2
+          },
+          "matching_chunks": [
+            {
+              "rank": 2,
+              "path": "src/main/java/org/example/Library.java",
+              "start_line": 121,
+              "end_line": 160,
+              "symbol": "",
+              "score": 0.774457,
+              "matched_methods": [
+                "Library.reserveBook"
+              ]
+            }
+          ],
+          "top_5": [
+            {
+              "rank": 1,
+              "path": "src/test/java/org/example/LibraryTest.java",
+              "start_line": 121,
+              "end_line": 160,
+              "symbol": "",
+              "score": 0.776284,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 2,
+              "path": "src/main/java/org/example/Library.java",
+              "start_line": 121,
+              "end_line": 160,
+              "symbol": "",
+              "score": 0.774457,
+              "matches_expected": true,
+              "matched_methods": [
+                "Library.reserveBook"
+              ]
+            },
+            {
+              "rank": 3,
+              "path": "src/test/java/org/example/LibraryTest.java",
+              "start_line": 161,
+              "end_line": 200,
+              "symbol": "",
+              "score": 0.77296,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 4,
+              "path": "src/test/java/org/example/LibraryTest.java",
+              "start_line": 201,
+              "end_line": 205,
+              "symbol": "",
+              "score": 0.724532,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 5,
+              "path": "src/main/java/org/example/Library.java",
+              "start_line": 161,
+              "end_line": 181,
+              "symbol": "",
+              "score": 0.722827,
+              "matches_expected": false,
+              "matched_methods": []
+            }
+          ]
+        },
+        {
+          "id": "q06-return-book",
+          "question": "How does returnBook() change a book's owner back to the library, and what determines whether it returns true or false?",
+          "expected_file": "src/main/java/org/example/Library.java",
+          "expected_method": "Library.returnBook",
+          "expected_methods": [
+            "Library.returnBook"
+          ],
+          "require_all_methods": true,
+          "hit": true,
+          "rank": 1,
+          "overall_rank": 1,
+          "method_ranks": {
+            "Library.returnBook": 1
+          },
+          "method_overall_ranks": {
+            "Library.returnBook": 1
+          },
+          "matching_chunks": [
+            {
+              "rank": 1,
+              "path": "src/main/java/org/example/Library.java",
+              "start_line": 161,
+              "end_line": 181,
+              "symbol": "",
+              "score": 0.801789,
+              "matched_methods": [
+                "Library.returnBook"
+              ]
+            }
+          ],
+          "top_5": [
+            {
+              "rank": 1,
+              "path": "src/main/java/org/example/Library.java",
+              "start_line": 161,
+              "end_line": 181,
+              "symbol": "",
+              "score": 0.801789,
+              "matches_expected": true,
+              "matched_methods": [
+                "Library.returnBook"
+              ]
+            },
+            {
+              "rank": 2,
+              "path": "src/test/java/org/example/LibraryTest.java",
+              "start_line": 201,
+              "end_line": 205,
+              "symbol": "",
+              "score": 0.798664,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 3,
+              "path": "src/main/java/org/example/Library.java",
+              "start_line": 121,
+              "end_line": 160,
+              "symbol": "",
+              "score": 0.724863,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 4,
+              "path": "src/test/java/org/example/LibraryTest.java",
+              "start_line": 121,
+              "end_line": 160,
+              "symbol": "",
+              "score": 0.716065,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 5,
+              "path": "src/test/java/org/example/LibraryTest.java",
+              "start_line": 161,
+              "end_line": 200,
+              "symbol": "",
+              "score": 0.702623,
+              "matches_expected": false,
+              "matched_methods": []
+            }
+          ]
+        },
+        {
+          "id": "q07-db-instance",
+          "question": "How does getInstance() lazily create and reuse the shared DBConnection instance?",
+          "expected_file": "src/main/java/org/example/DBConnection.java",
+          "expected_method": "DBConnection.getInstance",
+          "expected_methods": [
+            "DBConnection.getInstance"
+          ],
+          "require_all_methods": true,
+          "hit": true,
+          "rank": 1,
+          "overall_rank": 1,
+          "method_ranks": {
+            "DBConnection.getInstance": 1
+          },
+          "method_overall_ranks": {
+            "DBConnection.getInstance": 1
+          },
+          "matching_chunks": [
+            {
+              "rank": 1,
+              "path": "src/main/java/org/example/DBConnection.java",
+              "start_line": 1,
+              "end_line": 40,
+              "symbol": "",
+              "score": 0.762807,
+              "matched_methods": [
+                "DBConnection.getInstance"
+              ]
+            }
+          ],
+          "top_5": [
+            {
+              "rank": 1,
+              "path": "src/main/java/org/example/DBConnection.java",
+              "start_line": 1,
+              "end_line": 40,
+              "symbol": "",
+              "score": 0.762807,
+              "matches_expected": true,
+              "matched_methods": [
+                "DBConnection.getInstance"
+              ]
+            },
+            {
+              "rank": 2,
+              "path": "src/main/java/org/example/DBConnection.java",
+              "start_line": 81,
+              "end_line": 100,
+              "symbol": "",
+              "score": 0.699212,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 3,
+              "path": "src/test/java/org/example/LibraryTest.java",
+              "start_line": 1,
+              "end_line": 40,
+              "symbol": "",
+              "score": 0.692991,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 4,
+              "path": "src/test/java/org/example/LibraryTest.java",
+              "start_line": 121,
+              "end_line": 160,
+              "symbol": "",
+              "score": 0.687642,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 5,
+              "path": "src/main/java/org/example/DBConnection.java",
+              "start_line": 41,
+              "end_line": 80,
+              "symbol": "",
+              "score": 0.672207,
+              "matches_expected": false,
+              "matched_methods": []
+            }
+          ]
+        },
+        {
+          "id": "q08-db-connect",
+          "question": "How does connect() start the PostgreSQL container and use its JDBC URL to establish a Connection, and what happens when a connection already exists?",
+          "expected_file": "src/main/java/org/example/DBConnection.java",
+          "expected_method": "DBConnection.connect",
+          "expected_methods": [
+            "DBConnection.connect"
+          ],
+          "require_all_methods": true,
+          "hit": true,
+          "rank": 1,
+          "overall_rank": 1,
+          "method_ranks": {
+            "DBConnection.connect": 1
+          },
+          "method_overall_ranks": {
+            "DBConnection.connect": 1
+          },
+          "matching_chunks": [
+            {
+              "rank": 1,
+              "path": "src/main/java/org/example/DBConnection.java",
+              "start_line": 1,
+              "end_line": 40,
+              "symbol": "",
+              "score": 0.81967,
+              "matched_methods": [
+                "DBConnection.connect"
+              ]
+            }
+          ],
+          "top_5": [
+            {
+              "rank": 1,
+              "path": "src/main/java/org/example/DBConnection.java",
+              "start_line": 1,
+              "end_line": 40,
+              "symbol": "",
+              "score": 0.81967,
+              "matches_expected": true,
+              "matched_methods": [
+                "DBConnection.connect"
+              ]
+            },
+            {
+              "rank": 2,
+              "path": "README.md",
+              "start_line": 41,
+              "end_line": 71,
+              "symbol": "",
+              "score": 0.802696,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 3,
+              "path": "src/main/java/org/example/DBConnection.java",
+              "start_line": 41,
+              "end_line": 80,
+              "symbol": "",
+              "score": 0.777974,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 4,
+              "path": "src/main/java/org/example/DBConnection.java",
+              "start_line": 81,
+              "end_line": 100,
+              "symbol": "",
+              "score": 0.711831,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 5,
+              "path": "src/test/java/org/example/LibraryTest.java",
+              "start_line": 1,
+              "end_line": 40,
+              "symbol": "",
+              "score": 0.680121,
+              "matches_expected": false,
+              "matched_methods": []
+            }
+          ]
+        },
+        {
+          "id": "q09-db-init-schema",
+          "question": "How does initSchema() create the books and users tables, and what key columns are defined for each table?",
+          "expected_file": "src/main/java/org/example/DBConnection.java",
+          "expected_method": "DBConnection.initSchema",
+          "expected_methods": [
+            "DBConnection.initSchema"
+          ],
+          "require_all_methods": true,
+          "hit": true,
+          "rank": 1,
+          "overall_rank": 1,
+          "method_ranks": {
+            "DBConnection.initSchema": 1
+          },
+          "method_overall_ranks": {
+            "DBConnection.initSchema": 1
+          },
+          "matching_chunks": [
+            {
+              "rank": 1,
+              "path": "src/main/java/org/example/DBConnection.java",
+              "start_line": 41,
+              "end_line": 80,
+              "symbol": "",
+              "score": 0.719838,
+              "matched_methods": [
+                "DBConnection.initSchema"
+              ]
+            }
+          ],
+          "top_5": [
+            {
+              "rank": 1,
+              "path": "src/main/java/org/example/DBConnection.java",
+              "start_line": 41,
+              "end_line": 80,
+              "symbol": "",
+              "score": 0.719838,
+              "matches_expected": true,
+              "matched_methods": [
+                "DBConnection.initSchema"
+              ]
+            },
+            {
+              "rank": 2,
+              "path": "src/main/java/org/example/Library.java",
+              "start_line": 121,
+              "end_line": 160,
+              "symbol": "",
+              "score": 0.693639,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 3,
+              "path": "src/main/java/org/example/Library.java",
+              "start_line": 1,
+              "end_line": 40,
+              "symbol": "",
+              "score": 0.691605,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 4,
+              "path": "src/test/java/org/example/LibraryTest.java",
+              "start_line": 121,
+              "end_line": 160,
+              "symbol": "",
+              "score": 0.680585,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 5,
+              "path": "src/main/java/org/example/Main.java",
+              "start_line": 1,
+              "end_line": 40,
+              "symbol": "",
+              "score": 0.673095,
+              "matches_expected": false,
+              "matched_methods": []
+            }
+          ]
+        },
+        {
+          "id": "q10-main-cli",
+          "question": "How does Main.main() initialize the library database and run the interactive menu that dispatches user registration, book reservation, book return, and book searches?",
+          "expected_file": "src/main/java/org/example/Main.java",
+          "expected_method": "Main.main",
+          "expected_methods": [
+            "Main.main"
+          ],
+          "require_all_methods": true,
+          "hit": true,
+          "rank": 1,
+          "overall_rank": 1,
+          "method_ranks": {
+            "Main.main": 1
+          },
+          "method_overall_ranks": {
+            "Main.main": 1
+          },
+          "matching_chunks": [
+            {
+              "rank": 1,
+              "path": "src/main/java/org/example/Main.java",
+              "start_line": 1,
+              "end_line": 40,
+              "symbol": "",
+              "score": 0.782527,
+              "matched_methods": [
+                "Main.main"
+              ]
+            }
+          ],
+          "top_5": [
+            {
+              "rank": 1,
+              "path": "src/main/java/org/example/Main.java",
+              "start_line": 1,
+              "end_line": 40,
+              "symbol": "",
+              "score": 0.782527,
+              "matches_expected": true,
+              "matched_methods": [
+                "Main.main"
+              ]
+            },
+            {
+              "rank": 2,
+              "path": "src/test/java/org/example/LibraryTest.java",
+              "start_line": 121,
+              "end_line": 160,
+              "symbol": "",
+              "score": 0.706872,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 3,
+              "path": "src/main/java/org/example/Library.java",
+              "start_line": 1,
+              "end_line": 40,
+              "symbol": "",
+              "score": 0.694823,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 4,
+              "path": "src/main/java/org/example/Library.java",
+              "start_line": 121,
+              "end_line": 160,
+              "symbol": "",
+              "score": 0.694814,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 5,
+              "path": "src/main/java/org/example/DBConnection.java",
+              "start_line": 41,
+              "end_line": 80,
+              "symbol": "",
+              "score": 0.692987,
+              "matches_expected": false,
+              "matched_methods": []
+            }
+          ]
+        }
+      ],
+      "index_source": "prebuilt",
+      "chunk_count": 30
+    },
+    "code-aware": {
+      "hits": 10,
+      "total": 10,
+      "hit_rate": 1.0,
+      "mrr": 0.7833,
+      "questions": [
+        {
+          "id": "q01-register-book",
+          "question": "How does Library.registerBook() insert a book into the books table, bind its values to the prepared statement, and handle a null publication date?",
+          "expected_file": "src/main/java/org/example/Library.java",
+          "expected_method": "Library.registerBook",
+          "expected_methods": [
+            "Library.registerBook"
+          ],
+          "require_all_methods": true,
+          "hit": true,
+          "rank": 3,
+          "overall_rank": 3,
+          "method_ranks": {
+            "Library.registerBook": 3
+          },
+          "method_overall_ranks": {
+            "Library.registerBook": 3
+          },
+          "matching_chunks": [
+            {
+              "rank": 3,
+              "path": "src/main/java/org/example/Library.java",
+              "start_line": 28,
+              "end_line": 57,
+              "symbol": "Library.registerBook",
+              "score": 0.838177,
+              "matched_methods": [
+                "Library.registerBook"
+              ]
+            }
+          ],
+          "top_5": [
+            {
+              "rank": 1,
+              "path": "src/test/java/org/example/LibraryTest.java",
+              "start_line": 48,
+              "end_line": 60,
+              "symbol": "LibraryTest.registerBook_inserts_with_null_publish_date",
+              "score": 0.879272,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 2,
+              "path": "src/test/java/org/example/LibraryTest.java",
+              "start_line": 33,
+              "end_line": 46,
+              "symbol": "LibraryTest.registerBook_inserts_with_publish_date",
+              "score": 0.857638,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 3,
+              "path": "src/main/java/org/example/Library.java",
+              "start_line": 28,
+              "end_line": 57,
+              "symbol": "Library.registerBook",
+              "score": 0.838177,
+              "matches_expected": true,
+              "matched_methods": [
+                "Library.registerBook"
+              ]
+            },
+            {
+              "rank": 4,
+              "path": "src/main/java/org/example/Library.java",
+              "start_line": 154,
+              "end_line": 168,
+              "symbol": "Library.reserveBook",
+              "score": 0.776616,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 5,
+              "path": "src/main/java/org/example/Book.java",
+              "start_line": 7,
+              "end_line": 31,
+              "symbol": "Book",
+              "score": 0.767809,
+              "matches_expected": false,
+              "matched_methods": []
+            }
+          ]
+        },
+        {
+          "id": "q02-get-book-isbn",
+          "question": "How does getBookByISBN() query the books table and map a matching ResultSet row into a Book object?",
+          "expected_file": "src/main/java/org/example/Library.java",
+          "expected_method": "Library.getBookByISBN",
+          "expected_methods": [
+            "Library.getBookByISBN"
+          ],
+          "require_all_methods": true,
+          "hit": true,
+          "rank": 4,
+          "overall_rank": 4,
+          "method_ranks": {
+            "Library.getBookByISBN": 4
+          },
+          "method_overall_ranks": {
+            "Library.getBookByISBN": 4
+          },
+          "matching_chunks": [
+            {
+              "rank": 4,
+              "path": "src/main/java/org/example/Library.java",
+              "start_line": 61,
+              "end_line": 81,
+              "symbol": "Library.getBookByISBN",
+              "score": 0.759069,
+              "matched_methods": [
+                "Library.getBookByISBN"
+              ]
+            }
+          ],
+          "top_5": [
+            {
+              "rank": 1,
+              "path": "src/test/java/org/example/LibraryTest.java",
+              "start_line": 62,
+              "end_line": 82,
+              "symbol": "LibraryTest.getBookByISBN_found_returns_book",
+              "score": 0.803274,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 2,
+              "path": "src/test/java/org/example/LibraryTest.java",
+              "start_line": 84,
+              "end_line": 94,
+              "symbol": "LibraryTest.getBookByISBN_not_found_returns_empty",
+              "score": 0.799853,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 3,
+              "path": "src/test/java/org/example/LibraryTest.java",
+              "start_line": 96,
+              "end_line": 114,
+              "symbol": "LibraryTest.getBookByName_found_returns_book",
+              "score": 0.792146,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 4,
+              "path": "src/main/java/org/example/Library.java",
+              "start_line": 61,
+              "end_line": 81,
+              "symbol": "Library.getBookByISBN",
+              "score": 0.759069,
+              "matches_expected": true,
+              "matched_methods": [
+                "Library.getBookByISBN"
+              ]
+            },
+            {
+              "rank": 5,
+              "path": "src/main/java/org/example/Library.java",
+              "start_line": 83,
+              "end_line": 103,
+              "symbol": "Library.getBookByName",
+              "score": 0.746731,
+              "matches_expected": false,
+              "matched_methods": []
+            }
+          ]
+        },
+        {
+          "id": "q03-get-book-name",
+          "question": "How does searching by book name differ from searching by ISBN, in terms of the SQL condition and the Book object returned?",
+          "expected_file": "src/main/java/org/example/Library.java",
+          "expected_method": "Library.getBookByName",
+          "expected_methods": [
+            "Library.getBookByISBN",
+            "Library.getBookByName"
+          ],
+          "require_all_methods": true,
+          "hit": true,
+          "rank": 4,
+          "overall_rank": 4,
+          "method_ranks": {
+            "Library.getBookByISBN": 3,
+            "Library.getBookByName": 4
+          },
+          "method_overall_ranks": {
+            "Library.getBookByISBN": 3,
+            "Library.getBookByName": 4
+          },
+          "matching_chunks": [
+            {
+              "rank": 3,
+              "path": "src/main/java/org/example/Library.java",
+              "start_line": 61,
+              "end_line": 81,
+              "symbol": "Library.getBookByISBN",
+              "score": 0.777656,
+              "matched_methods": [
+                "Library.getBookByISBN"
+              ]
+            },
+            {
+              "rank": 4,
+              "path": "src/main/java/org/example/Library.java",
+              "start_line": 83,
+              "end_line": 103,
+              "symbol": "Library.getBookByName",
+              "score": 0.773823,
+              "matched_methods": [
+                "Library.getBookByName"
+              ]
+            }
+          ],
+          "top_5": [
+            {
+              "rank": 1,
+              "path": "src/main/java/org/example/Library.java",
+              "start_line": 170,
+              "end_line": 180,
+              "symbol": "Library.returnBook",
+              "score": 0.790593,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 2,
+              "path": "src/test/java/org/example/LibraryTest.java",
+              "start_line": 96,
+              "end_line": 114,
+              "symbol": "LibraryTest.getBookByName_found_returns_book",
+              "score": 0.783085,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 3,
+              "path": "src/main/java/org/example/Library.java",
+              "start_line": 61,
+              "end_line": 81,
+              "symbol": "Library.getBookByISBN",
+              "score": 0.777656,
+              "matches_expected": true,
+              "matched_methods": [
+                "Library.getBookByISBN"
+              ]
+            },
+            {
+              "rank": 4,
+              "path": "src/main/java/org/example/Library.java",
+              "start_line": 83,
+              "end_line": 103,
+              "symbol": "Library.getBookByName",
+              "score": 0.773823,
+              "matches_expected": true,
+              "matched_methods": [
+                "Library.getBookByName"
+              ]
+            },
+            {
+              "rank": 5,
+              "path": "src/test/java/org/example/LibraryTest.java",
+              "start_line": 62,
+              "end_line": 82,
+              "symbol": "LibraryTest.getBookByISBN_found_returns_book",
+              "score": 0.773247,
+              "matches_expected": false,
+              "matched_methods": []
+            }
+          ]
+        },
+        {
+          "id": "q04-register-user",
+          "question": "How does registerUser() insert a user account, and how is the user's initial library_score value set?",
+          "expected_file": "src/main/java/org/example/Library.java",
+          "expected_method": "Library.registerUser",
+          "expected_methods": [
+            "Library.registerUser"
+          ],
+          "require_all_methods": true,
+          "hit": true,
+          "rank": 1,
+          "overall_rank": 1,
+          "method_ranks": {
+            "Library.registerUser": 1
+          },
+          "method_overall_ranks": {
+            "Library.registerUser": 1
+          },
+          "matching_chunks": [
+            {
+              "rank": 1,
+              "path": "src/main/java/org/example/Library.java",
+              "start_line": 105,
+              "end_line": 129,
+              "symbol": "Library.registerUser",
+              "score": 0.751766,
+              "matched_methods": [
+                "Library.registerUser"
+              ]
+            }
+          ],
+          "top_5": [
+            {
+              "rank": 1,
+              "path": "src/main/java/org/example/Library.java",
+              "start_line": 105,
+              "end_line": 129,
+              "symbol": "Library.registerUser",
+              "score": 0.751766,
+              "matches_expected": true,
+              "matched_methods": [
+                "Library.registerUser"
+              ]
+            },
+            {
+              "rank": 2,
+              "path": "src/test/java/org/example/LibraryTest.java",
+              "start_line": 116,
+              "end_line": 125,
+              "symbol": "LibraryTest.registerUser_inserts_row",
+              "score": 0.742504,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 3,
+              "path": "src/test/java/org/example/LibraryTest.java",
+              "start_line": 152,
+              "end_line": 162,
+              "symbol": "LibraryTest.reserveBook_fails_when_user_not_registered",
+              "score": 0.727577,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 4,
+              "path": "src/main/java/org/example/Main.java",
+              "start_line": 40,
+              "end_line": 60,
+              "symbol": "Main.main",
+              "score": 0.707225,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 5,
+              "path": "src/main/java/org/example/Library.java",
+              "start_line": 154,
+              "end_line": 168,
+              "symbol": "Library.reserveBook",
+              "score": 0.690328,
+              "matches_expected": false,
+              "matched_methods": []
+            }
+          ]
+        },
+        {
+          "id": "q05-reserve-book",
+          "question": "How does reserveBook() verify that a user exists and that a book is currently owned by the library before assigning it to that user?",
+          "expected_file": "src/main/java/org/example/Library.java",
+          "expected_method": "Library.reserveBook",
+          "expected_methods": [
+            "Library.reserveBook"
+          ],
+          "require_all_methods": true,
+          "hit": true,
+          "rank": 1,
+          "overall_rank": 1,
+          "method_ranks": {
+            "Library.reserveBook": 1
+          },
+          "method_overall_ranks": {
+            "Library.reserveBook": 1
+          },
+          "matching_chunks": [
+            {
+              "rank": 1,
+              "path": "src/main/java/org/example/Library.java",
+              "start_line": 131,
+              "end_line": 153,
+              "symbol": "Library.reserveBook",
+              "score": 0.824321,
+              "matched_methods": [
+                "Library.reserveBook"
+              ]
+            }
+          ],
+          "top_5": [
+            {
+              "rank": 1,
+              "path": "src/main/java/org/example/Library.java",
+              "start_line": 131,
+              "end_line": 153,
+              "symbol": "Library.reserveBook",
+              "score": 0.824321,
+              "matches_expected": true,
+              "matched_methods": [
+                "Library.reserveBook"
+              ]
+            },
+            {
+              "rank": 2,
+              "path": "src/test/java/org/example/LibraryTest.java",
+              "start_line": 127,
+              "end_line": 150,
+              "symbol": "LibraryTest.reserveBook_success_when_user_exists_and_book_available",
+              "score": 0.801229,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 3,
+              "path": "src/test/java/org/example/LibraryTest.java",
+              "start_line": 152,
+              "end_line": 162,
+              "symbol": "LibraryTest.reserveBook_fails_when_user_not_registered",
+              "score": 0.77766,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 4,
+              "path": "src/test/java/org/example/LibraryTest.java",
+              "start_line": 164,
+              "end_line": 183,
+              "symbol": "LibraryTest.reserveBook_fails_when_book_not_available",
+              "score": 0.774464,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 5,
+              "path": "src/test/java/org/example/LibraryTest.java",
+              "start_line": 185,
+              "end_line": 193,
+              "symbol": "LibraryTest.returnBook_success_updates_owner",
+              "score": 0.741313,
+              "matches_expected": false,
+              "matched_methods": []
+            }
+          ]
+        },
+        {
+          "id": "q06-return-book",
+          "question": "How does returnBook() change a book's owner back to the library, and what determines whether it returns true or false?",
+          "expected_file": "src/main/java/org/example/Library.java",
+          "expected_method": "Library.returnBook",
+          "expected_methods": [
+            "Library.returnBook"
+          ],
+          "require_all_methods": true,
+          "hit": true,
+          "rank": 1,
+          "overall_rank": 1,
+          "method_ranks": {
+            "Library.returnBook": 1
+          },
+          "method_overall_ranks": {
+            "Library.returnBook": 1
+          },
+          "matching_chunks": [
+            {
+              "rank": 1,
+              "path": "src/main/java/org/example/Library.java",
+              "start_line": 170,
+              "end_line": 180,
+              "symbol": "Library.returnBook",
+              "score": 0.801363,
+              "matched_methods": [
+                "Library.returnBook"
+              ]
+            }
+          ],
+          "top_5": [
+            {
+              "rank": 1,
+              "path": "src/main/java/org/example/Library.java",
+              "start_line": 170,
+              "end_line": 180,
+              "symbol": "Library.returnBook",
+              "score": 0.801363,
+              "matches_expected": true,
+              "matched_methods": [
+                "Library.returnBook"
+              ]
+            },
+            {
+              "rank": 2,
+              "path": "src/test/java/org/example/LibraryTest.java",
+              "start_line": 185,
+              "end_line": 193,
+              "symbol": "LibraryTest.returnBook_success_updates_owner",
+              "score": 0.798166,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 3,
+              "path": "src/test/java/org/example/LibraryTest.java",
+              "start_line": 96,
+              "end_line": 114,
+              "symbol": "LibraryTest.getBookByName_found_returns_book",
+              "score": 0.75138,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 4,
+              "path": "src/test/java/org/example/LibraryTest.java",
+              "start_line": 62,
+              "end_line": 82,
+              "symbol": "LibraryTest.getBookByISBN_found_returns_book",
+              "score": 0.748397,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 5,
+              "path": "src/test/java/org/example/LibraryTest.java",
+              "start_line": 195,
+              "end_line": 203,
+              "symbol": "LibraryTest.returnBook_failure_when_no_rows_updated",
+              "score": 0.746022,
+              "matches_expected": false,
+              "matched_methods": []
+            }
+          ]
+        },
+        {
+          "id": "q07-db-instance",
+          "question": "How does getInstance() lazily create and reuse the shared DBConnection instance?",
+          "expected_file": "src/main/java/org/example/DBConnection.java",
+          "expected_method": "DBConnection.getInstance",
+          "expected_methods": [
+            "DBConnection.getInstance"
+          ],
+          "require_all_methods": true,
+          "hit": true,
+          "rank": 1,
+          "overall_rank": 1,
+          "method_ranks": {
+            "DBConnection.getInstance": 1
+          },
+          "method_overall_ranks": {
+            "DBConnection.getInstance": 1
+          },
+          "matching_chunks": [
+            {
+              "rank": 1,
+              "path": "src/main/java/org/example/DBConnection.java",
+              "start_line": 23,
+              "end_line": 28,
+              "symbol": "DBConnection.getInstance",
+              "score": 0.805437,
+              "matched_methods": [
+                "DBConnection.getInstance"
+              ]
+            }
+          ],
+          "top_5": [
+            {
+              "rank": 1,
+              "path": "src/main/java/org/example/DBConnection.java",
+              "start_line": 23,
+              "end_line": 28,
+              "symbol": "DBConnection.getInstance",
+              "score": 0.805437,
+              "matches_expected": true,
+              "matched_methods": [
+                "DBConnection.getInstance"
+              ]
+            },
+            {
+              "rank": 2,
+              "path": "src/main/java/org/example/DBConnection.java",
+              "start_line": 10,
+              "end_line": 15,
+              "symbol": "DBConnection",
+              "score": 0.796887,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 3,
+              "path": "src/test/java/org/example/LibraryTest.java",
+              "start_line": 15,
+              "end_line": 18,
+              "symbol": "LibraryTest",
+              "score": 0.770231,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 4,
+              "path": "src/main/java/org/example/DBConnection.java",
+              "start_line": 17,
+              "end_line": 21,
+              "symbol": "DBConnection.DBConnection",
+              "score": 0.75399,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 5,
+              "path": "src/main/java/org/example/Library.java",
+              "start_line": 12,
+              "end_line": 15,
+              "symbol": "Library",
+              "score": 0.719201,
+              "matches_expected": false,
+              "matched_methods": []
+            }
+          ]
+        },
+        {
+          "id": "q08-db-connect",
+          "question": "How does connect() start the PostgreSQL container and use its JDBC URL to establish a Connection, and what happens when a connection already exists?",
+          "expected_file": "src/main/java/org/example/DBConnection.java",
+          "expected_method": "DBConnection.connect",
+          "expected_methods": [
+            "DBConnection.connect"
+          ],
+          "require_all_methods": true,
+          "hit": true,
+          "rank": 1,
+          "overall_rank": 1,
+          "method_ranks": {
+            "DBConnection.connect": 1
+          },
+          "method_overall_ranks": {
+            "DBConnection.connect": 1
+          },
+          "matching_chunks": [
+            {
+              "rank": 1,
+              "path": "src/main/java/org/example/DBConnection.java",
+              "start_line": 30,
+              "end_line": 47,
+              "symbol": "DBConnection.connect",
+              "score": 0.836964,
+              "matched_methods": [
+                "DBConnection.connect"
+              ]
+            }
+          ],
+          "top_5": [
+            {
+              "rank": 1,
+              "path": "src/main/java/org/example/DBConnection.java",
+              "start_line": 30,
+              "end_line": 47,
+              "symbol": "DBConnection.connect",
+              "score": 0.836964,
+              "matches_expected": true,
+              "matched_methods": [
+                "DBConnection.connect"
+              ]
+            },
+            {
+              "rank": 2,
+              "path": "README.md",
+              "start_line": 41,
+              "end_line": 71,
+              "symbol": "",
+              "score": 0.802696,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 3,
+              "path": "src/main/java/org/example/DBConnection.java",
+              "start_line": 1,
+              "end_line": 8,
+              "symbol": "module",
+              "score": 0.767588,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 4,
+              "path": "src/main/java/org/example/DBConnection.java",
+              "start_line": 10,
+              "end_line": 15,
+              "symbol": "DBConnection",
+              "score": 0.7173,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 5,
+              "path": "src/test/java/org/example/LibraryTest.java",
+              "start_line": 15,
+              "end_line": 18,
+              "symbol": "LibraryTest",
+              "score": 0.700685,
+              "matches_expected": false,
+              "matched_methods": []
+            }
+          ]
+        },
+        {
+          "id": "q09-db-init-schema",
+          "question": "How does initSchema() create the books and users tables, and what key columns are defined for each table?",
+          "expected_file": "src/main/java/org/example/DBConnection.java",
+          "expected_method": "DBConnection.initSchema",
+          "expected_methods": [
+            "DBConnection.initSchema"
+          ],
+          "require_all_methods": true,
+          "hit": true,
+          "rank": 1,
+          "overall_rank": 1,
+          "method_ranks": {
+            "DBConnection.initSchema": 1
+          },
+          "method_overall_ranks": {
+            "DBConnection.initSchema": 1
+          },
+          "matching_chunks": [
+            {
+              "rank": 1,
+              "path": "src/main/java/org/example/DBConnection.java",
+              "start_line": 49,
+              "end_line": 76,
+              "symbol": "DBConnection.initSchema",
+              "score": 0.864541,
+              "matched_methods": [
+                "DBConnection.initSchema"
+              ]
+            }
+          ],
+          "top_5": [
+            {
+              "rank": 1,
+              "path": "src/main/java/org/example/DBConnection.java",
+              "start_line": 49,
+              "end_line": 76,
+              "symbol": "DBConnection.initSchema",
+              "score": 0.864541,
+              "matches_expected": true,
+              "matched_methods": [
+                "DBConnection.initSchema"
+              ]
+            },
+            {
+              "rank": 2,
+              "path": "src/main/java/org/example/Book.java",
+              "start_line": 7,
+              "end_line": 31,
+              "symbol": "Book",
+              "score": 0.683064,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 3,
+              "path": "src/test/java/org/example/BookTest.java",
+              "start_line": 10,
+              "end_line": 52,
+              "symbol": "BookTest",
+              "score": 0.669326,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 4,
+              "path": "src/main/java/org/example/Library.java",
+              "start_line": 28,
+              "end_line": 57,
+              "symbol": "Library.registerBook",
+              "score": 0.657327,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 5,
+              "path": "src/main/java/org/example/Library.java",
+              "start_line": 131,
+              "end_line": 153,
+              "symbol": "Library.reserveBook",
+              "score": 0.654448,
+              "matches_expected": false,
+              "matched_methods": []
+            }
+          ]
+        },
+        {
+          "id": "q10-main-cli",
+          "question": "How does Main.main() initialize the library database and run the interactive menu that dispatches user registration, book reservation, book return, and book searches?",
+          "expected_file": "src/main/java/org/example/Main.java",
+          "expected_method": "Main.main",
+          "expected_methods": [
+            "Main.main"
+          ],
+          "require_all_methods": true,
+          "hit": true,
+          "rank": 1,
+          "overall_rank": 1,
+          "method_ranks": {
+            "Main.main": 1
+          },
+          "method_overall_ranks": {
+            "Main.main": 1
+          },
+          "matching_chunks": [
+            {
+              "rank": 1,
+              "path": "src/main/java/org/example/Main.java",
+              "start_line": 8,
+              "end_line": 39,
+              "symbol": "Main.main",
+              "score": 0.815472,
+              "matched_methods": [
+                "Main.main"
+              ]
+            }
+          ],
+          "top_5": [
+            {
+              "rank": 1,
+              "path": "src/main/java/org/example/Main.java",
+              "start_line": 8,
+              "end_line": 39,
+              "symbol": "Main.main",
+              "score": 0.815472,
+              "matches_expected": true,
+              "matched_methods": [
+                "Main.main"
+              ]
+            },
+            {
+              "rank": 2,
+              "path": "src/main/java/org/example/Main.java",
+              "start_line": 7,
+              "end_line": 7,
+              "symbol": "Main",
+              "score": 0.732949,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 3,
+              "path": "src/main/java/org/example/Library.java",
+              "start_line": 154,
+              "end_line": 168,
+              "symbol": "Library.reserveBook",
+              "score": 0.704312,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 4,
+              "path": "src/main/java/org/example/Library.java",
+              "start_line": 12,
+              "end_line": 15,
+              "symbol": "Library",
+              "score": 0.69931,
+              "matches_expected": false,
+              "matched_methods": []
+            },
+            {
+              "rank": 5,
+              "path": "src/test/java/org/example/LibraryTest.java",
+              "start_line": 15,
+              "end_line": 18,
+              "symbol": "LibraryTest",
+              "score": 0.694146,
+              "matches_expected": false,
+              "matched_methods": []
+            }
+          ]
+        }
+      ],
+      "index_source": "prebuilt",
+      "chunk_count": 58
+    }
+  },
+  "original_results": {
+    "simple": {
+      "hits": 9,
+      "total": 10,
+      "hit_rate": 0.9,
+      "mrr": 0.6033,
+      "chunk_count": 30,
+      "index_source": "prebuilt"
+    },
+    "code-aware": {
+      "hits": 10,
+      "total": 10,
+      "hit_rate": 1.0,
+      "mrr": 0.675,
+      "chunk_count": 58,
+      "index_source": "prebuilt"
+    }
+  },
+  "original_results_note": "Historical single-method evaluation from the earlier question wording; official revised results are in modes."
+}
