@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -30,8 +31,11 @@ SYSTEM_PROMPT = (
     "that the provided chunks are not enough to answer. Do not use outside "
     "knowledge. Do not claim anything about code, files, tables, or behavior "
     "that was not given in the chunks; for example, do not say that other "
-    "tables are similar unless the chunks say so. Cite every claim with the "
-    "chunk number in square brackets, like [1]. Keep the answer concise."
+    "tables are similar unless the chunks say so. Cite every claim only with "
+    "chunk numbers in square brackets, like [1] or [2]; never use other "
+    "citation formats. Chunks labeled '(test file)' are tests; do not treat "
+    "mocked or test-only behavior as production behavior. Keep the answer "
+    "concise."
 )
 
 logger = logging.getLogger("backend.llm")
@@ -152,6 +156,37 @@ def estimate_request_tokens(
     return prompt_tokens + max_answer_tokens
 
 
+_TEST_DIR_NAMES = {"test", "tests", "__tests__", "spec", "specs"}
+
+
+def is_test_file(path: str) -> bool:
+    """Return True when a repository path looks like a test file."""
+    if not isinstance(path, str) or not path.strip():
+        return False
+    parts = [part for part in path.replace("\\", "/").strip("/").split("/") if part]
+    if not parts:
+        return False
+    if any(part.lower() in _TEST_DIR_NAMES for part in parts[:-1]):
+        return True
+    filename = parts[-1]
+    lower = filename.lower()
+    if lower.startswith(("test_", "test-", "tests_")) or lower in {
+        "conftest.py",
+        "test.py",
+        "tests.py",
+    }:
+        return True
+    if any(
+        token in lower
+        for token in (".test.", ".spec.", "_test.", "_tests.", "_spec.", "-test.", "-spec.")
+    ):
+        return True
+    stem = filename.rsplit(".", 1)[0] if "." in filename else filename
+    if stem.endswith(("_test", "_tests", "_spec")):
+        return True
+    return bool(re.search(r"(?:Test|Tests|IT|Spec|Specs)$", stem))
+
+
 def build_messages(
     question: str,
     chunks: list[dict[str, Any]],
@@ -171,8 +206,10 @@ def build_messages(
 
     for chunk in chunks:
         label = len(used_chunks) + 1
+        test_marker = " (test file)" if is_test_file(chunk["path"]) else ""
         header = (
-            f"[{label}] {chunk['path']}:{chunk['start_line']}-{chunk['end_line']}\n"
+            f"[{label}] {chunk['path']}:{chunk['start_line']}-{chunk['end_line']}"
+            f"{test_marker}\n"
         )
         body = str(chunk.get("text", ""))
         block = f"{header}{body}\n\n"
