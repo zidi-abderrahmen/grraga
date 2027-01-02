@@ -56,6 +56,7 @@ export type Comparison = {
   saved_at?: string;
   model?: string;
   warning?: string;
+  note?: string;
   simple: ComparisonSide;
   code_aware: ComparisonSide;
 };

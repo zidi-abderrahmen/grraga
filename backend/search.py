@@ -458,12 +458,23 @@ def search_index(
 
 
 _index_cache: dict[str, RepoIndex] = {}
+_build_locks: dict[str, threading.Lock] = {}
 _cache_lock = threading.Lock()
 
 
 def clear_index_cache() -> None:
     with _cache_lock:
         _index_cache.clear()
+        _build_locks.clear()
+
+
+def _build_lock_for(key: str) -> threading.Lock:
+    with _cache_lock:
+        lock = _build_locks.get(key)
+        if lock is None:
+            lock = threading.Lock()
+            _build_locks[key] = lock
+        return lock
 
 
 def _safe_part(value: str) -> str:
@@ -656,103 +667,121 @@ def get_index(
     key = f"{owner.lower()}/{repo.lower()}@{commit}:{mode}"
     with _cache_lock:
         cached = _index_cache.get(key)
+    if cached is not None:
+        return cached, "memory", time.perf_counter() - start
+
+    with _build_lock_for(key):
+        with _cache_lock:
+            cached = _index_cache.get(key)
         if cached is not None:
             return cached, "memory", time.perf_counter() - start
 
-    directory = Path(index_dir) if index_dir is not None else None
-    if directory is not None:
-        path = _index_file(directory, owner, repo, commit, mode=mode)
-        if path.is_file():
-            _emit_progress(progress, "loading", "Loading saved index from disk...")
-            try:
-                loaded = _load_index(path, expected_commit=commit)
-            except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError):
-                loaded = None
-            if loaded is not None:
-                _cache_index(key, loaded)
-                return loaded, "disk", time.perf_counter() - start
-
-    index: RepoIndex | None = None
-    if mode == "code-aware":
-        simple_key = f"{owner.lower()}/{repo.lower()}@{commit}:simple"
-        with _cache_lock:
-            simple_index = _index_cache.get(simple_key)
-        if simple_index is None and directory is not None:
-            simple_path = _index_file(directory, owner, repo, commit, mode="simple")
-            if simple_path.is_file():
+        directory = Path(index_dir) if index_dir is not None else None
+        if directory is not None:
+            path = _index_file(directory, owner, repo, commit, mode=mode)
+            if path.is_file():
+                _emit_progress(progress, "loading", "Loading saved index from disk...")
                 try:
-                    simple_index = _load_index(simple_path, expected_commit=commit)
+                    loaded = _load_index(path, expected_commit=commit)
                 except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError):
-                    simple_index = None
-        if simple_index is not None:
-            listing, chunks, download_seconds, chunking_seconds, warnings = (
-                _fetch_and_chunk(
-                    repo_url,
-                    fetch_json=fetch_json,
-                    fetch_bytes=fetch_bytes,
-                    chunk_lines=40,
-                    max_chunks=MAX_CHUNKS,
-                    progress=progress,
-                    mode=mode,
-                )
-            )
-            if _same_chunks(chunks, simple_index.chunks):
-                _emit_progress(
-                    progress,
-                    "embedding",
-                    "Reusing simple embeddings for identical chunks...",
-                    len(chunks),
-                    len(chunks),
-                )
-                total_seconds = round(download_seconds + chunking_seconds, 4)
-                index = RepoIndex(
-                    owner=listing["owner"],
-                    repo=listing["repo"],
-                    default_branch=listing["default_branch"],
-                    file_count=listing["file_count"],
-                    chunks=simple_index.chunks,
-                    vectors=simple_index.vectors,
-                    warnings=warnings,
-                    commit=commit,
-                    timings={
-                        "download_seconds": round(download_seconds, 4),
-                        "chunking_seconds": round(chunking_seconds, 4),
-                        "embedding_seconds": 0.0,
-                        "total_seconds": total_seconds,
-                    },
-                    mode=mode,
-                )
-            else:
-                index = _embed_index(
-                    listing,
-                    chunks,
-                    warnings,
-                    download_seconds,
-                    chunking_seconds,
-                    embed_passages,
-                    commit,
-                    progress,
-                    EMBED_BATCH_SIZE,
-                    mode,
-                )
+                    loaded = None
+                if loaded is not None:
+                    _cache_index(key, loaded)
+                    return loaded, "disk", time.perf_counter() - start
 
-    if index is None:
-        index = build_index(
-            repo_url,
-            fetch_json=fetch_json,
-            fetch_bytes=fetch_bytes,
-            embed_passages=embed_passages,
-            commit=commit,
-            progress=progress,
-            mode=mode,
-        )
-    if directory is not None:
-        try:
-            _save_index(_index_file(directory, owner, repo, commit, mode=mode), index)
-        except OSError as exc:
-            index.warnings.append(f"Could not save index to disk: {exc}")
-    _cache_index(key, index)
-    return index, "built", 0.0
+        index: RepoIndex | None = None
+        if mode == "code-aware":
+            simple_key = f"{owner.lower()}/{repo.lower()}@{commit}:simple"
+            with _cache_lock:
+                simple_index = _index_cache.get(simple_key)
+            if simple_index is None and directory is not None:
+                simple_path = _index_file(
+                    directory, owner, repo, commit, mode="simple"
+                )
+                if simple_path.is_file():
+                    try:
+                        simple_index = _load_index(
+                            simple_path, expected_commit=commit
+                        )
+                    except (
+                        OSError,
+                        ValueError,
+                        KeyError,
+                        TypeError,
+                        json.JSONDecodeError,
+                    ):
+                        simple_index = None
+            if simple_index is not None:
+                listing, chunks, download_seconds, chunking_seconds, warnings = (
+                    _fetch_and_chunk(
+                        repo_url,
+                        fetch_json=fetch_json,
+                        fetch_bytes=fetch_bytes,
+                        chunk_lines=40,
+                        max_chunks=MAX_CHUNKS,
+                        progress=progress,
+                        mode=mode,
+                    )
+                )
+                if _same_chunks(chunks, simple_index.chunks):
+                    _emit_progress(
+                        progress,
+                        "embedding",
+                        "Reusing simple embeddings for identical chunks...",
+                        len(chunks),
+                        len(chunks),
+                    )
+                    total_seconds = round(download_seconds + chunking_seconds, 4)
+                    index = RepoIndex(
+                        owner=listing["owner"],
+                        repo=listing["repo"],
+                        default_branch=listing["default_branch"],
+                        file_count=listing["file_count"],
+                        chunks=simple_index.chunks,
+                        vectors=simple_index.vectors,
+                        warnings=warnings,
+                        commit=commit,
+                        timings={
+                            "download_seconds": round(download_seconds, 4),
+                            "chunking_seconds": round(chunking_seconds, 4),
+                            "embedding_seconds": 0.0,
+                            "total_seconds": total_seconds,
+                        },
+                        mode=mode,
+                    )
+                else:
+                    index = _embed_index(
+                        listing,
+                        chunks,
+                        warnings,
+                        download_seconds,
+                        chunking_seconds,
+                        embed_passages,
+                        commit,
+                        progress,
+                        EMBED_BATCH_SIZE,
+                        mode,
+                    )
+
+        if index is None:
+            index = build_index(
+                repo_url,
+                fetch_json=fetch_json,
+                fetch_bytes=fetch_bytes,
+                embed_passages=embed_passages,
+                commit=commit,
+                progress=progress,
+                mode=mode,
+            )
+        if directory is not None:
+            try:
+                _save_index(
+                    _index_file(directory, owner, repo, commit, mode=mode), index
+                )
+            except OSError as exc:
+                index.warnings.append(f"Could not save index to disk: {exc}")
+        _cache_index(key, index)
+        return index, "built", 0.0
 
 
 def response_metadata(

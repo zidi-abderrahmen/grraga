@@ -1,6 +1,8 @@
 import gzip
 import json
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -522,6 +524,69 @@ class SearchTests(unittest.TestCase):
         self.assertEqual(again_simple["indexing"]["source"], "memory")
         self.assertEqual(again_code["indexing"]["source"], "memory")
         self.assertEqual(len(embed_calls), 1)
+
+    def test_concurrent_requests_share_one_index_build(self):
+        clear_index_cache()
+        commit_url = "https://api.github.com/repos/acme/demo/commits?per_page=1"
+        meta_url = "https://api.github.com/repos/acme/demo"
+        tree_url = "https://api.github.com/repos/acme/demo/git/trees/main?recursive=1"
+        raw_url = "https://raw.githubusercontent.com/acme/demo/main/a.py"
+        source = b"hello = 1\nworld = 2\n"
+        responses = {
+            commit_url: [{"sha": "abc123"}],
+            meta_url: {"size": 10, "private": False, "default_branch": "main"},
+            tree_url: {
+                "truncated": False,
+                "tree": [
+                    {"path": "a.py", "type": "blob", "size": len(source)}
+                ],
+            },
+        }
+        started = threading.Event()
+        release = threading.Event()
+        embed_calls = []
+        results = []
+        errors = []
+
+        def embed_passages(texts):
+            embed_calls.append(list(texts))
+            started.set()
+            release.wait(timeout=2)
+            return [[1.0, 0.0] for _ in texts]
+
+        def run_search():
+            try:
+                results.append(
+                    search_repo(
+                        "https://github.com/acme/demo",
+                        "where is hello?",
+                        fetch_json=lambda url: responses[url],
+                        fetch_bytes=lambda url: source,
+                        embed_passages=embed_passages,
+                        embed_query=lambda q: [1.0, 0.0],
+                        index_dir=None,
+                    )
+                )
+            except Exception as exc:  # pragma: no cover - surfaced below
+                errors.append(exc)
+
+        first = threading.Thread(target=run_search)
+        second = threading.Thread(target=run_search)
+        first.start()
+        self.assertTrue(started.wait(timeout=2))
+        second.start()
+        time.sleep(0.1)
+        self.assertEqual(len(embed_calls), 1)
+        release.set()
+        first.join(timeout=2)
+        second.join(timeout=2)
+        self.assertEqual(errors, [])
+        self.assertEqual(len(results), 2)
+        self.assertEqual(len(embed_calls), 1)
+        self.assertEqual(
+            sorted(result["indexing"]["source"] for result in results),
+            ["built", "memory"],
+        )
 
     def test_prebuilt_repo_loads_without_github_or_embeddings(self):
         clear_index_cache()
