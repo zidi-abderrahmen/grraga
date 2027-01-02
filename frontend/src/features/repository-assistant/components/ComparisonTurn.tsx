@@ -3,6 +3,7 @@ import type { Comparison, StreamProgressEvent } from "../types.js";
 import { repoDisplayName } from "../utils/repoDisplayName.js";
 import { ComparisonProgress } from "./ComparisonProgress.js";
 import { ComparisonResult } from "./ComparisonResult.js";
+import { MarkdownContent } from "./MarkdownContent.js";
 import { AlertIcon } from "./icons.js";
 
 type Props = {
@@ -26,9 +27,10 @@ export function ComparisonTurn({ question, repoUrl, loading, progress, error, re
       <div className="question-appear flex justify-end">
         <div className="flex max-w-[min(85%,40rem)] flex-col gap-1 rounded-2xl rounded-br-md bg-raised px-4 py-3">
           <p className="font-mono text-xs text-muted">{repoDisplayName(repoUrl)}</p>
-          <p className="whitespace-pre-wrap break-words text-[15px] leading-relaxed text-fg">
-            {result?.question ?? question}
-          </p>
+          <MarkdownContent
+            markdown={result?.question ?? question}
+            className="text-[15px] leading-relaxed text-fg"
+          />
         </div>
       </div>
 
