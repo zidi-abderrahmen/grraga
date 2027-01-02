@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 from collections.abc import Iterator
 from typing import Any, Literal
@@ -40,6 +41,106 @@ app = FastAPI(title="GitHub Repository RAG Assistant")
 
 FRONTEND_ORIGIN = os.environ.get("FRONTEND_ORIGIN", "")
 DEV_ORIGINS = {"http://localhost:5173", "http://127.0.0.1:5173"}
+
+logger = logging.getLogger("backend.requests")
+logger.setLevel(logging.INFO)
+logger.propagate = False
+if not logger.handlers:
+    _request_handler = logging.StreamHandler()
+    _request_handler.setFormatter(
+        logging.Formatter("%(levelname)s:%(name)s:%(message)s")
+    )
+    logger.addHandler(_request_handler)
+
+
+def _clean_log_value(value: Any, limit: int = 160) -> str:
+    text = str(value or "").replace("\r", " ").replace("\n", " ").strip()
+    return text[:limit]
+
+
+def _log_answer_outcome(
+    outcome: str,
+    *,
+    provider: str = "",
+    status: int | None = None,
+    error: str = "",
+) -> None:
+    parts = [
+        f"outcome={outcome}",
+        f"provider={_clean_log_value(provider) or 'none'}",
+    ]
+    if status is not None:
+        parts.append(f"status={status}")
+    if error:
+        parts.append(f"error={_clean_log_value(error)}")
+    # Never log the question or visitor IP address here.
+    logger.info("answer request %s", " ".join(parts))
+
+
+def _provider_from_result(result: Any) -> str:
+    if isinstance(result, dict):
+        provider = result.get("provider")
+        if isinstance(provider, str) and provider.strip():
+            return provider.strip()
+    return "none"
+
+
+def _log_exception_outcome(exc: BaseException) -> None:
+    status = getattr(exc, "status_code", None)
+    if not isinstance(status, int):
+        status = 500
+    outcome = "limit" if status == 429 else "error"
+    error = str(exc) if isinstance(exc, RepoError) else type(exc).__name__
+    _log_answer_outcome(outcome, status=status, error=error)
+
+
+def _log_comparison_outcome(comparison: Any, status: int = 200) -> None:
+    if not isinstance(comparison, dict):
+        _log_answer_outcome("ok", provider="none", status=status)
+        return
+    sides = (
+        ("simple", comparison.get("simple")),
+        ("code_aware", comparison.get("code_aware")),
+    )
+    providers: list[str] = []
+    failures: list[tuple[str, dict[str, Any]]] = []
+    for name, side in sides:
+        if not isinstance(side, dict):
+            failures.append((name, {"status": status, "error": "missing side"}))
+        elif side.get("ok"):
+            provider = _provider_from_result(side.get("result"))
+            if provider not in providers:
+                providers.append(provider)
+        else:
+            failures.append((name, side))
+    if not failures:
+        _log_answer_outcome(
+            "ok", provider=",".join(providers) or "none", status=status
+        )
+        return
+    failed_statuses = [
+        side.get("status")
+        for _, side in failures
+        if isinstance(side.get("status"), int)
+    ]
+    all_failed = len(failures) == len(sides)
+    if all_failed and failed_statuses and all(
+        code == 429 for code in failed_statuses
+    ):
+        outcome = "limit"
+        provider = "none"
+    else:
+        outcome = "error"
+        provider = ",".join(providers) or "none"
+    error = "; ".join(
+        f"{name}: {side.get('error', 'error')}" for name, side in failures
+    )
+    _log_answer_outcome(
+        outcome,
+        provider=provider,
+        status=failed_statuses[0] if failed_statuses else status,
+        error=error,
+    )
 
 @app.middleware("http")
 async def origin_cors_middleware(request: Request, call_next):
@@ -184,6 +285,7 @@ class CompareResponse(BaseModel):
     saved_at: str = ""
     model: str = ""
     warning: str = ""
+    note: str = ""
     simple: CompareSide
     code_aware: CompareSide
 
@@ -239,6 +341,12 @@ def _reserve_model_calls(
             "live model calls today. Saved demos are free; try again after "
             "midnight UTC."
         )
+    _log_answer_outcome(
+        "limit",
+        provider="none",
+        status=429,
+        error=("global daily limit reached" if reason == "global" else "daily limit reached"),
+    )
     raise HTTPException(status_code=429, detail=detail)
 
 
@@ -295,11 +403,16 @@ def repo_answer(payload: SearchRequest, request: Request) -> dict:
             )
     except RepoError as exc:
         _finalize_answer_reservation(reservation)
+        _log_exception_outcome(exc)
         raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
-    except Exception:
+    except Exception as exc:
         _finalize_answer_reservation(reservation)
+        _log_exception_outcome(exc)
         raise
     _finalize_answer_reservation(reservation, result)
+    _log_answer_outcome(
+        "ok", provider=_provider_from_result(result), status=200
+    )
     return result
 
 
@@ -328,10 +441,14 @@ def repo_answer_stream(payload: SearchRequest, request: Request) -> StreamingRes
                     mode=mode,
                     progress=progress,
                 )
-        except Exception:
+        except Exception as exc:
             _finalize_answer_reservation(reservation)
+            _log_exception_outcome(exc)
             raise
         _finalize_answer_reservation(reservation, result)
+        _log_answer_outcome(
+            "ok", provider=_provider_from_result(result), status=200
+        )
         return result
 
     events = stream_answer_events(
@@ -365,11 +482,14 @@ def repo_compare(payload: CompareRequest, request: Request) -> dict:
             )
     except RepoError as exc:
         _finalize_compare_reservation(reservation)
+        _log_exception_outcome(exc)
         raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
-    except Exception:
+    except Exception as exc:
         _finalize_compare_reservation(reservation)
+        _log_exception_outcome(exc)
         raise
     _finalize_compare_reservation(reservation, result)
+    _log_comparison_outcome(result)
     return result
 
 
@@ -393,10 +513,12 @@ def repo_compare_stream(payload: CompareRequest, request: Request) -> StreamingR
                     top_k=top_k,
                     progress=progress,
                 )
-        except Exception:
+        except Exception as exc:
             _finalize_compare_reservation(reservation)
+            _log_exception_outcome(exc)
             raise
         _finalize_compare_reservation(reservation, result)
+        _log_comparison_outcome(result)
         return result
 
     events = stream_compare_events(

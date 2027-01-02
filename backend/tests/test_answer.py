@@ -10,6 +10,8 @@ from fastapi.testclient import TestClient
 
 from backend import main as main_module
 from backend.answer import answer_repo, compare_repo
+from backend.limits import limiter
+from backend.repo import RepoNotFound
 from backend.search import RepoTooManyChunks, SearchInputError, clear_index_cache
 from backend.llm import (
     MAX_ANSWER_TOKENS,
@@ -691,6 +693,303 @@ class CompareTests(unittest.TestCase):
                 for chunk in demo["code_aware"]["result"]["chunks"]
             )
         )
+
+
+class CompareIdenticalChunksTests(unittest.TestCase):
+    def setUp(self):
+        clear_index_cache()
+        limiter.reset()
+
+    def tearDown(self):
+        clear_index_cache()
+        limiter.reset()
+
+    def _fixture(self, text="hello = 1\nworld = 2\n"):
+        commit_url = "https://api.github.com/repos/acme/same-chunks/commits?per_page=1"
+        meta_url = "https://api.github.com/repos/acme/same-chunks"
+        tree_url = (
+            "https://api.github.com/repos/acme/same-chunks/git/trees/main?recursive=1"
+        )
+        raw_url = "https://raw.githubusercontent.com/acme/same-chunks/main/notes.txt"
+        responses = {
+            commit_url: [{"sha": "abc123"}],
+            meta_url: {"size": 10, "private": False, "default_branch": "main"},
+            tree_url: {
+                "truncated": False,
+                "tree": [
+                    {
+                        "path": "notes.txt",
+                        "type": "blob",
+                        "size": len(text.encode("utf-8")),
+                    }
+                ],
+            },
+        }
+        return {
+            "fetch_json": FakeFetcher(responses),
+            "fetch_bytes": FakeFetcher({raw_url: text.encode("utf-8")}),
+            "embed_passages": lambda texts: [[1.0, 0.0] for _ in texts],
+            "embed_query": lambda question: [1.0, 0.0],
+        }
+
+    def test_identical_chunks_make_one_model_call_and_add_note(self):
+        calls = []
+
+        def fake_chat(messages):
+            calls.append(messages)
+            return GroqResult(
+                answer="Shared answer [1].",
+                finish_reason="stop",
+                truncated=False,
+                usage={"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15},
+                provider="groq",
+                model="test-model",
+            )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            result = compare_repo(
+                "https://github.com/acme/same-chunks",
+                "Where is hello?",
+                top_k=3,
+                index_dir=tmp,
+                prebuilt_dir=None,
+                chat_fn=fake_chat,
+                **self._fixture(),
+            )
+        self.assertEqual(len(calls), 1)
+        self.assertTrue(result["simple"]["ok"])
+        self.assertTrue(result["code_aware"]["ok"])
+        self.assertEqual(
+            result["simple"]["result"]["answer"],
+            result["code_aware"]["result"]["answer"],
+        )
+        self.assertIn("same chunks", result["note"])
+        self.assertIn("one model call", result["note"])
+
+    def test_compare_endpoint_charges_one_call_for_identical_chunks(self):
+        calls = []
+
+        def fake_chat(messages):
+            calls.append(messages)
+            return GroqResult(
+                answer="Shared answer [1].",
+                finish_reason="stop",
+                truncated=False,
+                usage={"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15},
+                provider="groq",
+                model="test-model",
+            )
+
+        ip = "203.0.113.88"
+
+        def wrapped_compare(repo_url, question, top_k=5, progress=None):
+            with tempfile.TemporaryDirectory() as tmp:
+                return compare_repo(
+                    repo_url,
+                    question,
+                    top_k=top_k,
+                    progress=progress,
+                    index_dir=tmp,
+                    prebuilt_dir=None,
+                    chat_fn=fake_chat,
+                    **self._fixture(),
+                )
+
+        client = TestClient(main_module.app)
+        with mock.patch("backend.main.compare_repo", side_effect=wrapped_compare):
+            response = client.post(
+                "/api/repo/compare",
+                json={
+                    "repo_url": "https://github.com/acme/same-chunks",
+                    "question": "Where is hello?",
+                },
+                headers={"CF-Connecting-IP": ip},
+            )
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertIn("same chunks", data["note"])
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(limiter.quota(ip), (1, 5, 4))
+
+
+class AnswerRequestLoggingTests(unittest.TestCase):
+    def setUp(self):
+        limiter.reset()
+        self.client = TestClient(main_module.app)
+
+    def tearDown(self):
+        limiter.reset()
+
+    def _answer_payload(self):
+        return {
+            "owner": "acme",
+            "repo": "demo",
+            "default_branch": "main",
+            "commit": "abc123",
+            "file_count": 1,
+            "chunk_count": 1,
+            "warnings": [],
+            "indexing": {"source": "built", "load_seconds": 0.0, "timings": {}},
+            "question": "where?",
+            "answer": "In [1].",
+            "finish_reason": "stop",
+            "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
+            "chunks": [],
+            "request_tokens_estimate": 1,
+            "model": "groq-model",
+            "provider": "groq",
+            "saved": False,
+            "saved_at": "",
+        }
+
+    def _compare_payload(self):
+        return {
+            "question": "where?",
+            "saved": False,
+            "saved_at": "",
+            "model": "groq-model",
+            "warning": "",
+            "note": "",
+            "simple": {
+                "mode": "simple",
+                "ok": True,
+                "status": 200,
+                "error": "",
+                "result": self._answer_payload(),
+            },
+            "code_aware": {
+                "mode": "code-aware",
+                "ok": True,
+                "status": 200,
+                "error": "",
+                "result": self._answer_payload(),
+            },
+        }
+
+    def test_success_logs_provider_without_question_or_full_ip(self):
+        question = "SECRET_QUESTION_WHERE_IS_THE_TOKEN"
+        ip = "203.0.113.123"
+        with mock.patch(
+            "backend.main.answer_repo", return_value=self._answer_payload()
+        ):
+            with self.assertLogs("backend.requests", level="INFO") as logs:
+                response = self.client.post(
+                    "/api/repo/answer",
+                    json={
+                        "repo_url": "https://github.com/acme/demo",
+                        "question": question,
+                    },
+                    headers={"CF-Connecting-IP": ip},
+                )
+        self.assertEqual(response.status_code, 200)
+        output = "\n".join(logs.output)
+        self.assertIn("outcome=ok", output)
+        self.assertIn("provider=groq", output)
+        self.assertNotIn(question, output)
+        self.assertNotIn(ip, output)
+
+    def test_limit_logs_limit_without_question_or_full_ip(self):
+        question = "SECRET_QUESTION_AFTER_LIMIT"
+        ip = "203.0.113.124"
+        with mock.patch(
+            "backend.main.answer_repo", return_value=self._answer_payload()
+        ):
+            for _ in range(5):
+                response = self.client.post(
+                    "/api/repo/answer",
+                    json={
+                        "repo_url": "https://github.com/acme/demo",
+                        "question": "ok?",
+                    },
+                    headers={"CF-Connecting-IP": ip},
+                )
+                self.assertEqual(response.status_code, 200)
+            with self.assertLogs("backend.requests", level="INFO") as logs:
+                response = self.client.post(
+                    "/api/repo/answer",
+                    json={
+                        "repo_url": "https://github.com/acme/demo",
+                        "question": question,
+                    },
+                    headers={"CF-Connecting-IP": ip},
+                )
+        self.assertEqual(response.status_code, 429)
+        output = "\n".join(logs.output)
+        self.assertIn("outcome=limit", output)
+        self.assertIn("status=429", output)
+        self.assertNotIn(question, output)
+        self.assertNotIn(ip, output)
+
+    def test_error_logs_error_without_question_or_full_ip(self):
+        question = "SECRET_QUESTION_REPO_NOT_FOUND"
+        ip = "203.0.113.125"
+        with mock.patch(
+            "backend.main.answer_repo",
+            side_effect=RepoNotFound("Repository not found or is private."),
+        ):
+            with self.assertLogs("backend.requests", level="INFO") as logs:
+                response = self.client.post(
+                    "/api/repo/answer",
+                    json={
+                        "repo_url": "https://github.com/acme/missing",
+                        "question": question,
+                    },
+                    headers={"CF-Connecting-IP": ip},
+                )
+        self.assertEqual(response.status_code, 404)
+        output = "\n".join(logs.output)
+        self.assertIn("outcome=error", output)
+        self.assertIn("status=404", output)
+        self.assertNotIn(question, output)
+        self.assertNotIn(ip, output)
+
+    def test_compare_success_logs_provider_and_stream_error_logs_error(self):
+        question = "SECRET_COMPARE_QUESTION"
+        ip = "203.0.113.126"
+        headers = {"CF-Connecting-IP": ip}
+
+        def failing_answer(repo_url, q, top_k=5, mode="simple", progress=None):
+            raise RateLimitError("Groq rate limit reached (429).")
+
+        with mock.patch(
+            "backend.main.compare_repo",
+            return_value=self._compare_payload(),
+        ):
+            with self.assertLogs("backend.requests", level="INFO") as logs:
+                response = self.client.post(
+                    "/api/repo/compare",
+                    json={
+                        "repo_url": "https://github.com/acme/demo",
+                        "question": question,
+                    },
+                    headers=headers,
+                )
+        self.assertEqual(response.status_code, 200)
+        output = "\n".join(logs.output)
+        self.assertIn("outcome=ok", output)
+        self.assertIn("provider=groq", output)
+        self.assertNotIn(question, output)
+        self.assertNotIn(ip, output)
+
+        with mock.patch(
+            "backend.main.answer_repo", side_effect=failing_answer
+        ):
+            with self.assertLogs("backend.requests", level="INFO") as logs:
+                response = self.client.post(
+                    "/api/repo/answer/stream",
+                    json={
+                        "repo_url": "https://github.com/acme/demo",
+                        "question": question,
+                        "mode": "simple",
+                    },
+                    headers=headers,
+                )
+        self.assertEqual(response.status_code, 200)
+        output = "\n".join(logs.output)
+        self.assertIn("outcome=limit", output)
+        self.assertIn("status=429", output)
+        self.assertNotIn(question, output)
+        self.assertNotIn(ip, output)
 
 
 if __name__ == "__main__":

@@ -51,6 +51,12 @@ export function ComparisonResult({ comparison }: Props) {
         </CollapsibleWarning>
       )}
 
+      {comparison.note && (
+        <p role="status" className="rounded-lg bg-raised px-3 py-2.5 text-sm text-fg-2">
+          {comparison.note}
+        </p>
+      )}
+
       <AnswerComparison comparison={comparison} />
       <MergedSourceList merged={merged} repository={primary} />
       <ChunkInspector comparison={comparison} />

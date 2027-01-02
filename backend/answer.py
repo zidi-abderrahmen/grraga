@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import gzip
 import json
 import queue
@@ -117,22 +118,19 @@ def _normalize_chat_result(
     raise LLMError("Unexpected chat response.")
 
 
-def answer_repo(
+def _prepare_answer(
     repo_url: str,
-    question: str,
-    top_k: int = TOP_K_DEFAULT,
-    fetch_json: Callable[[str], Any] = _request_json,
-    fetch_bytes: Callable[[str], bytes | None] = _request_bytes,
-    embed_passages: Callable[[list[str]], list[list[float]]] | None = None,
-    embed_query: Callable[[str], list[float]] | None = None,
-    index_dir: Path | str | None = DEFAULT_INDEX_DIR,
-    chat_fn: Callable[[list[dict[str, str]]], Any] = call_llm,
-    prebuilt_dir: Path | str | None = PREBUILT_INDEX_DIR,
-    progress: Callable[[dict[str, Any]], None] | None = None,
-    mode: str = "simple",
+    cleaned: str,
+    top_k: int,
+    mode: str,
+    fetch_json: Callable[[str], Any],
+    fetch_bytes: Callable[[str], bytes | None],
+    embed_passages: Callable[[list[str]], list[list[float]]] | None,
+    embed_query: Callable[[str], list[float]] | None,
+    index_dir: Path | str | None,
+    prebuilt_dir: Path | str | None,
+    progress: Callable[[dict[str, Any]], None] | None,
 ) -> dict[str, Any]:
-    cleaned = validate_question(question)
-    validate_top_k(top_k)
     validate_chunk_mode(mode)
     index, source, load_seconds = get_index(
         repo_url,
@@ -146,6 +144,25 @@ def answer_repo(
     )
     candidates = search_index(index, cleaned, top_k=top_k, embed_query=embed_query)
     messages, used_chunks = build_messages(cleaned, candidates)
+    return {
+        "index": index,
+        "source": source,
+        "load_seconds": load_seconds,
+        "messages": messages,
+        "chunks": used_chunks,
+    }
+
+
+def _answer_from_prepared(
+    prepared: dict[str, Any],
+    cleaned: str,
+    chat_fn: Callable[[list[dict[str, str]]], Any],
+) -> dict[str, Any]:
+    index = prepared["index"]
+    source = prepared["source"]
+    load_seconds = prepared["load_seconds"]
+    messages = prepared["messages"]
+    used_chunks = prepared["chunks"]
     record_model_call()
     answer, finish_reason, truncated, usage, provider, model = _normalize_chat_result(
         chat_fn(messages)
@@ -177,6 +194,77 @@ def answer_repo(
     return response
 
 
+def answer_repo(
+    repo_url: str,
+    question: str,
+    top_k: int = TOP_K_DEFAULT,
+    fetch_json: Callable[[str], Any] = _request_json,
+    fetch_bytes: Callable[[str], bytes | None] = _request_bytes,
+    embed_passages: Callable[[list[str]], list[list[float]]] | None = None,
+    embed_query: Callable[[str], list[float]] | None = None,
+    index_dir: Path | str | None = DEFAULT_INDEX_DIR,
+    chat_fn: Callable[[list[dict[str, str]]], Any] = call_llm,
+    prebuilt_dir: Path | str | None = PREBUILT_INDEX_DIR,
+    progress: Callable[[dict[str, Any]], None] | None = None,
+    mode: str = "simple",
+) -> dict[str, Any]:
+    cleaned = validate_question(question)
+    validate_top_k(top_k)
+    validate_chunk_mode(mode)
+    prepared = _prepare_answer(
+        repo_url,
+        cleaned,
+        top_k,
+        mode,
+        fetch_json,
+        fetch_bytes,
+        embed_passages,
+        embed_query,
+        index_dir,
+        prebuilt_dir,
+        progress,
+    )
+    return _answer_from_prepared(prepared, cleaned, chat_fn)
+
+
+def _chunk_identity(chunks: list[dict[str, Any]]) -> list[tuple[Any, ...]]:
+    return [
+        (
+            chunk.get("path"),
+            chunk.get("start_line"),
+            chunk.get("end_line"),
+            chunk.get("text"),
+            chunk.get("symbol", ""),
+            bool(chunk.get("truncated")),
+        )
+        for chunk in chunks
+    ]
+
+
+def _same_retrieved_chunks(
+    left: list[dict[str, Any]], right: list[dict[str, Any]]
+) -> bool:
+    return _chunk_identity(left) == _chunk_identity(right)
+
+
+def _failed_side(mode: str, exc: Exception) -> dict[str, Any]:
+    if isinstance(exc, RepoError):
+        return {
+            "mode": mode,
+            "ok": False,
+            "status": exc.status_code,
+            "error": str(exc),
+            "result": None,
+        }
+    return {
+        "mode": mode,
+        "ok": False,
+        "status": 502,
+        "error": "Unexpected server error.",
+        "result": None,
+    }
+
+
 def compare_repo(
     repo_url: str,
     question: str,
@@ -184,59 +272,124 @@ def compare_repo(
     answer_fn: Callable[..., dict[str, Any]] | None = None,
     progress: Callable[[dict[str, Any]], None] | None = None,
     model: str = "",
+    fetch_json: Callable[[str], Any] = _request_json,
+    fetch_bytes: Callable[[str], bytes | None] = _request_bytes,
+    embed_passages: Callable[[list[str]], list[list[float]]] | None = None,
+    embed_query: Callable[[str], list[float]] | None = None,
+    index_dir: Path | str | None = DEFAULT_INDEX_DIR,
+    prebuilt_dir: Path | str | None = PREBUILT_INDEX_DIR,
+    chat_fn: Callable[[list[dict[str, str]]], Any] = call_llm,
 ) -> dict[str, Any]:
     """Run simple and code-aware answers, isolating failures per side."""
     cleaned = validate_question(question)
     validate_top_k(top_k)
-    run = answer_fn if answer_fn is not None else answer_repo
     comparison: dict[str, Any] = {
         "question": cleaned,
         "saved": False,
         "saved_at": "",
         "model": model or get_configured_model(),
         "warning": "",
+        "note": "",
         "simple": None,
         "code_aware": None,
     }
+
+    if answer_fn is not None:
+        for mode, key in COMPARE_SIDES:
+            def mode_progress(event: dict[str, Any], side_mode: str = mode) -> None:
+                if progress is not None:
+                    progress({**event, "mode": side_mode})
+
+            try:
+                result = answer_fn(
+                    repo_url,
+                    cleaned,
+                    top_k=top_k,
+                    mode=mode,
+                    progress=mode_progress if progress is not None else None,
+                )
+                side = {
+                    "mode": mode,
+                    "ok": True,
+                    "status": 200,
+                    "error": "",
+                    "result": result,
+                }
+                if isinstance(result, dict) and result.get("model") and not model:
+                    comparison["model"] = str(result["model"])
+            except Exception as exc:
+                side = _failed_side(mode, exc)
+            comparison[key] = side
+        comparison["warning"] = _comparison_model_warning(comparison)
+        return comparison
+
+    prepared: dict[str, dict[str, Any]] = {}
     for mode, key in COMPARE_SIDES:
         def mode_progress(event: dict[str, Any], side_mode: str = mode) -> None:
             if progress is not None:
                 progress({**event, "mode": side_mode})
 
         try:
-            result = run(
+            prepared[mode] = _prepare_answer(
                 repo_url,
                 cleaned,
-                top_k=top_k,
-                mode=mode,
-                progress=mode_progress if progress is not None else None,
+                top_k,
+                mode,
+                fetch_json,
+                fetch_bytes,
+                embed_passages,
+                embed_query,
+                index_dir,
+                prebuilt_dir,
+                mode_progress if progress is not None else None,
             )
-            side = {
-                "mode": mode,
-                "ok": True,
-                "status": 200,
-                "error": "",
-                "result": result,
-            }
-            if isinstance(result, dict) and result.get("model") and not model:
-                comparison["model"] = str(result["model"])
-        except RepoError as exc:
-            side = {
-                "mode": mode,
-                "ok": False,
-                "status": exc.status_code,
-                "error": str(exc),
-                "result": None,
-            }
-        except Exception:
-            side = {
-                "mode": mode,
-                "ok": False,
-                "status": 502,
-                "error": "Unexpected server error.",
-                "result": None,
-            }
-        comparison[key] = side
+        except Exception as exc:
+            comparison[key] = _failed_side(mode, exc)
+
+    def record_side(mode: str, key: str, result: dict[str, Any]) -> None:
+        comparison[key] = {
+            "mode": mode,
+            "ok": True,
+            "status": 200,
+            "error": "",
+            "result": result,
+        }
+        if isinstance(result, dict) and result.get("model") and not model:
+            comparison["model"] = str(result["model"])
+
+    if (
+        len(prepared) == len(COMPARE_SIDES)
+        and _same_retrieved_chunks(
+            prepared["simple"]["chunks"], prepared["code-aware"]["chunks"]
+        )
+    ):
+        try:
+            shared_result = _answer_from_prepared(
+                prepared["simple"], cleaned, chat_fn
+            )
+        except Exception as exc:
+            for mode, key in COMPARE_SIDES:
+                comparison[key] = _failed_side(mode, exc)
+        else:
+            for mode, key in COMPARE_SIDES:
+                record_side(mode, key, copy.deepcopy(shared_result))
+            comparison["note"] = (
+                "Simple and Code-aware retrieved the same chunks, so they share "
+                "one answer and only one model call was charged."
+            )
+    else:
+        for mode, key in COMPARE_SIDES:
+            if mode not in prepared:
+                continue
+            try:
+                result = _answer_from_prepared(
+                    prepared[mode], cleaned, chat_fn
+                )
+            except Exception as exc:
+                comparison[key] = _failed_side(mode, exc)
+            else:
+                record_side(mode, key, result)
+
     comparison["warning"] = _comparison_model_warning(comparison)
     return comparison
 
