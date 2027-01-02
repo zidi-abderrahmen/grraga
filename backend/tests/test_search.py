@@ -211,6 +211,120 @@ class CodeAwareChunkingTests(unittest.TestCase):
             chunk_text("app.js", js_source),
         )
 
+    def test_java_keeps_whole_methods_with_annotations_and_javadoc(self):
+        source = (
+            "package com.example;\n"
+            "\n"
+            "import java.util.List;\n"
+            "\n"
+            "/** Class documentation. */\n"
+            "@Deprecated\n"
+            "public class Big {\n"
+            "    private int value;\n"
+            "\n"
+            "    /** First method documentation. */\n"
+            "    @Override\n"
+            "    @SuppressWarnings(\"unchecked\")\n"
+            "    public int first(String name) throws Exception {\n"
+            "        return value + name.length();\n"
+            "    }\n"
+            "\n"
+            "    /** Second method documentation. */\n"
+            "    public void second() {\n"
+            "        System.out.println(value);\n"
+            "    }\n"
+            "}\n"
+        )
+        chunks = chunk_text_code_aware("Big.java", source, max_chars=230)
+        symbols = [chunk.symbol for chunk in chunks]
+        self.assertIn("module", symbols)
+        self.assertIn("Big", symbols)
+        self.assertIn("Big.first", symbols)
+        self.assertIn("Big.second", symbols)
+        self.assertTrue(all(len(chunk.text) <= 230 for chunk in chunks))
+
+        first = next(chunk for chunk in chunks if chunk.symbol == "Big.first")
+        self.assertIn("/** First method documentation. */", first.text)
+        self.assertIn("@Override", first.text)
+        self.assertIn("@SuppressWarnings(\"unchecked\")", first.text)
+        self.assertIn("public int first(String name)", first.text)
+        self.assertIn("return value + name.length();", first.text)
+        self.assertNotIn("second()", first.text)
+
+        second = next(chunk for chunk in chunks if chunk.symbol == "Big.second")
+        self.assertIn("/** Second method documentation. */", second.text)
+        self.assertIn("public void second()", second.text)
+        self.assertNotIn("first(", second.text)
+
+        class_header = next(
+            chunk
+            for chunk in chunks
+            if chunk.symbol == "Big" and "class Big" in chunk.text
+        )
+        self.assertIn("/** Class documentation. */", class_header.text)
+        self.assertIn("@Deprecated", class_header.text)
+
+    def test_large_java_class_splits_by_method_with_class_symbol(self):
+        source = (
+            "public class Large {\n"
+            "    private int total;\n"
+            "    public int add(int value) {\n"
+            "        total += value;\n"
+            "        return total;\n"
+            "    }\n"
+            "    public int subtract(int value) {\n"
+            "        total -= value;\n"
+            "        return total;\n"
+            "    }\n"
+            "    public int multiply(int value) {\n"
+            "        total *= value;\n"
+            "        return total;\n"
+            "    }\n"
+            "}\n"
+        )
+        chunks = chunk_text_code_aware("Large.java", source, max_chars=150)
+        symbols = [chunk.symbol for chunk in chunks]
+        self.assertIn("Large", symbols)
+        self.assertIn("Large.add", symbols)
+        self.assertIn("Large.subtract", symbols)
+        self.assertIn("Large.multiply", symbols)
+        for chunk in chunks:
+            self.assertTrue(
+                chunk.symbol == "Large" or chunk.symbol.startswith("Large.")
+            )
+            self.assertLessEqual(len(chunk.text), 150)
+
+    def test_java_parse_error_falls_back_to_simple(self):
+        bad_java = "public class Broken { void run( { int x = ; }\n"
+        self.assertEqual(
+            chunk_text_code_aware("Broken.java", bad_java),
+            chunk_text("Broken.java", bad_java),
+        )
+
+    def test_java_oversized_method_is_split_safely(self):
+        body = "\n".join(
+            f"        total += {number};" for number in range(60)
+        )
+        source = (
+            "public class Huge {\n"
+            "    public int compute() {\n"
+            f"{body}\n"
+            "        return total;\n"
+            "    }\n"
+            "}\n"
+        )
+        chunks = chunk_text_code_aware("Huge.java", source, max_chars=220)
+        method_chunks = [
+            chunk for chunk in chunks if chunk.symbol == "Huge.compute"
+        ]
+        self.assertGreater(len(method_chunks), 1)
+        self.assertTrue(all(len(chunk.text) <= 220 for chunk in method_chunks))
+        self.assertEqual(method_chunks[0].start_line, 2)
+        self.assertIn("public int compute()", method_chunks[0].text)
+        self.assertEqual(
+            method_chunks[-1].end_line, len(source.splitlines()) - 1
+        )
+
 
 class FetchTextFilesTests(unittest.TestCase):
     def test_skips_binary_oversized_invalid_and_fetches_text(self):
